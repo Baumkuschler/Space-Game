@@ -52,7 +52,8 @@ tbody tr:hover td{background:color-mix(in srgb,var(--ac) 8%,transparent)}
 .bar{margin:6px 0}.bl{display:flex;justify-content:space-between;gap:8px;font-size:.85rem}
 .bt{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--bd);overflow:hidden}
 .bf{height:100%;border-radius:5px}.bf.ok{background:var(--ok)}.bf.mid{background:#e8a317}.bf.bad{background:var(--bad)}
-table.mini{min-width:0;width:100%}table.mini td,table.mini th{padding:5px 6px;cursor:default}
+table.mini{min-width:0;width:100%;table-layout:fixed}table.mini td,table.mini th{padding:5px 6px;cursor:default;white-space:normal;overflow-wrap:anywhere;vertical-align:top}table.mini td:first-child,table.mini th:first-child{width:28%}
+.card{overflow-wrap:anywhere}.slot .rank{display:block}
 .iss{padding:4px 0}.iss.err{color:var(--bad);font-weight:600}.iss.warn{color:#b8730a}.iss.info{color:var(--mut)}
 details.card summary{cursor:pointer;min-height:32px}
 .top>div:first-child{flex:1 1 420px}
@@ -1736,7 +1737,7 @@ function bar(l, v, max, unit = '', note = '') {
   const p = max > 0 ? v / max : v > 0 ? 2 : 0, c = p > 1 + 1e-9 ? 'bad' : p > 0.9 ? 'mid' : 'ok';
   return `<div class="bar"><div class="bl"><span>${l}</span><span>${fmt(v)} / ${fmt(max)}${unit}${note}</span></div><div class="bt"><div class="bf ${c}" style="width:${Math.min(100, p * 100)}%"></div></div></div>`;
 }
-const runTxt = (n, t) => n >= 0 ? `<span class="g">+${fmt(n)} kW</span>` : `<span class="r">${fmt(n)} kW</span> <span class="rank">(Batterie ${t === Infinity ? '–' : fmtT(t)})</span>`;
+const runTxt = (n, t, br) => n >= 0 ? `<span class="g">+${fmt(n)} kW</span>` : `<span class="r">${fmt(n)} kW</span>${br ? '<br>' : ' '}<span class="rank">Batterie ${t === Infinity ? '–' : fmtT(t)}</span>`;
 function slotSel(h, f, k, i) {
   const cur = k === 'drive' ? f.drive : k === 'har' ? f.harness : f[k][i], key = k === 'drive' || k === 'har' ? k : k + i;
   const list = MODS.filter(m => m.slot === k && (k !== 'har' || m.size === h.harness)), m = MOD[cur];
@@ -1797,12 +1798,12 @@ function renderShip() {
   <label>Sonnenabstand (AU)<input data-shset="au" inputmode="decimal" style="width:80px" value="${String(s.au).replace('.', ',')}"></label>
   <label>Solar je Zelle, im Spiel abgelesen (kW)<input data-shset="solarKw" inputmode="decimal" style="width:110px" placeholder="${fmt(120 / s.au ** 2)} (berechnet)" value="${s.solarKw ? String(s.solarKw).replace('.', ',') : ''}"></label></div>
   <table class="mini"><tbody>
-  <tr><th></th><th>Unter Schub (${Math.round(st.thr * 100)} %)</th><th>Im Stand</th><th>Dauerbetrieb, alles an</th></tr>
-  <tr><td>Dynamo</td><td>${fmt(st.dynamo)} kW</td><td>–</td><td>– / ${fmt(st.dynamo)} kW</td></tr>
+  <tr><th></th><th>Unter Schub <span class="rank">${Math.round(st.thr * 100)} %</span></th><th>Im Stand</th><th>Alles an <span class="rank">(Stand)</span></th></tr>
+  <tr><td>Dynamo</td><td>${fmt(st.dynamo)} kW</td><td>–</td><td>–</td></tr>
   <tr><td>Solarzelle${st.solarN ? ` <span class="rank">${st.solarN}× ${fmt(st.solarPer)} kW</span>` : ''}</td><td>${fmt(st.solar)} kW</td><td>${fmt(st.solar)} kW</td><td>${fmt(st.solar)} kW</td></tr>
   <tr><td>Verbrauch</td><td>${fmt(st.loadT)} kW</td><td>${fmt(st.loadS)} kW</td><td>${fmt(st.solar - st.netAllS)} kW</td></tr>
-  <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT)}</td><td>${runTxt(st.netS, st.runS)}</td><td>${st.netAllS >= 0 ? `<span class="g">+${fmt(st.netAllS)} kW</span>` : `<span class="r">${fmt(st.netAllS)} kW</span>`}</td></tr></tbody></table>
-  <div class="iss ${st.stable ? 'info' : 'warn'}" style="margin-top:6px">${st.stable ? '<span class="g">✔ Komplett stabil:</span> Alle Module können dauerhaft laufen, auch im Stand ohne Schub. Die Batterie wird nie leer.' : `⚖️ Nicht dauerhaft stabil mit allen Modulen an: ${[st.netAllS < 0 ? `im Stand fehlen ${fmt(-st.netAllS)} kW` : '', st.netAllT < 0 ? `unter Schub fehlen ${fmt(-st.netAllT)} kW` : '', st.harAll > st.harCap + 1e-9 ? `Kabelbaum bräuchte ${fmt(st.harAll)} kW` : ''].filter(Boolean).join(', ')}.${st.needSolar ? (st.needSolar <= st.freeMid ? ` Lösung: ${st.needSolar} Solarzelle(n) in freie Mid-Slots (je ${fmt(st.solarPer)} kW), Verbraucher abschalten oder „⚖️ Komplett stabil“ beim Optimierer wählen.` : ` Dafür bräuchtest du ${st.needSolar} Solarzelle(n) mehr (je ${fmt(st.solarPer)} kW), aber nur ${st.freeMid} Mid-Slot ist frei. Lösung: einen Verbraucher weniger (z. B. Laser II → Laser I) oder „⚖️ Komplett stabil“ beim Optimierer wählen.`) : ' Lösung: Verbraucher abschalten, größeren Kabelbaum/Energieverstärker oder „⚖️ Komplett stabil“ beim Optimierer wählen.'}`}</div>
+  <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT, 1)}</td><td>${runTxt(st.netS, st.runS, 1)}</td><td>${st.netAllS >= 0 ? `<span class="g">+${fmt(st.netAllS)} kW</span>` : `<span class="r">${fmt(st.netAllS)} kW</span>`}</td></tr></tbody></table>
+  <div class="iss ${st.stable ? 'info' : 'warn'}" style="margin-top:6px">${st.stable ? '<span class="g">✔ Komplett stabil:</span> Alle Module können dauerhaft laufen, auch im Stand ohne Schub. Die Batterie wird nie leer.' : `⚖️ Nicht dauerhaft stabil mit allen Modulen an: ${[st.netAllS < 0 ? `im Stand fehlen ${fmt(-st.netAllS)} kW` : '', st.netAllT < 0 ? `unter Schub fehlen ${fmt(-st.netAllT)} kW` : '', st.harAll > st.harCap + 1e-9 ? `Kabelbaum bräuchte ${fmt(st.harAll)} kW` : ''].filter(Boolean).join(', ')}.${st.needSolar ? (st.needSolar <= st.freeMid ? ` Lösung: ${st.needSolar} ${st.needSolar === 1 ? 'Solarzelle' : 'Solarzellen'} in freie Mid-Slots (je ${fmt(st.solarPer)} kW), Verbraucher abschalten oder „⚖️ Komplett stabil“ beim Optimierer wählen.` : ` Mehr Solarzellen passen nicht (${st.freeMid ? 'nur ' + st.freeMid + ' Mid-Slot frei' : 'kein Mid-Slot frei'}, je Zelle ${fmt(st.solarPer)} kW). Lösung: Verbraucher abschalten oder kleinere Module (z. B. Laser II → Laser I).${st.solarPer < 60 ? ` Hinweis: ${fmt(st.solarPer)} kW je Zelle ist sehr wenig – prüfe den Sonnenabstand oder trage den Wert aus dem Spiel ein.` : ''}`) : ' Lösung: Verbraucher abschalten, größeren Kabelbaum/Energieverstärker oder „⚖️ Komplett stabil“ beim Optimierer wählen.'}`}</div>
   <div class="sub">Strom unter Schub = Dynamo × Schub + Solar. Im Stand liefert nur die Solarzelle: 120 kW × (1 AU ÷ Abstand)², oder dein im Spiel abgelesener Wert. Überschuss lädt die Batterie, ein Defizit leert sie (Laufzeit = Kapazität ÷ fehlende Leistung, Batterie ${fmt(st.bat)} kWh). Dynamo linear zum Schub und das Abstandsgesetz sind Annahmen: Wiki und Bordbuch sagen nur „weniger Schub, weniger Strom“ und „weiter draußen weniger“.</div></div>
   <div class="card kpis">${[['Fracht', fmt(st.cargo) + ' m³'], ['Tempo', fmt(st.speed) + ' m/s' + (st.speedAB > st.speed ? ` <span class="rank">(${fmt(st.speedAB)} mit Nachbrenner)</span>` : '')], ['Warp', fmt(st.warp) + ' AU/s'], ['Beschleunigung', fmt(st.acc) + ' m/s²'], ['Schild', fmt(st.shield)], ['Panzerung', fmt(st.armor)], ['Rumpf', fmt(st.hull)], ['Aushalten (Ø EHP)', fmt(Math.round(st.ehp))], ['Schaden', fmt(st.dps) + ' DPS'], ['Abbau', st.mine ? fmt(st.mine) + ' m³/Min' + (st.lst ? ` <span class="rank">Stufe ${st.lst}</span>` : '') : '–'], ['Frachtraum voll in', st.mine ? fmtT(st.fillMin * 60) : '–']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   ${st.issues.length ? `<div class="card">${st.issues.map(([t, m]) => `<div class="iss ${t}">${t === 'err' ? '✖' : t === 'warn' ? '⚠' : 'ℹ'} ${esc(m)}</div>`).join('')}</div>` : ''}`;
@@ -1819,12 +1820,26 @@ function renderShip() {
   <div class="sub">Quelle: Fan-Wiki Modulvergleich (0.6.1-alpha). Gleiche Boni werden voll addiert (wie im Bordbuch); laut Wiki wirken mehrere gleiche Boni im Spiel schwächer, die Werte sind dann Obergrenzen. Resistenzen max. 75 % (Annahme).</div></details>`;
   return o;
 }
+/* Warum kein gültiges Fitting? Präferenzen einzeln weglassen und sagen, welche blockiert */
+function shFail(h, s, env) {
+  const per = solarPer(env), on = Object.keys(s.prefs).filter(k => s.prefs[k]), lab = k => PREFS.find(p => p[0] === k)[1];
+  if (s.role === 'bergbau' && !h.hi) return `<span class="r">Die ${esc(h.id)} hat keine High-Slots und kann keinen Bergbaulaser tragen.</span> Anderes Schiff wählen.`;
+  if (s.role === 'kampf' && !h.hi) return `<span class="r">Die ${esc(h.id)} hat keine High-Slots für Waffen.</span> Anderes Schiff wählen.`;
+  const block = on.filter(k => optimize(h, s.role, {...s.prefs, [k]: false}, env).ok);
+  const solarHint = (s.prefs.stable || s.prefs.autark || s.role === 'allround') && per < 120 ? ` Eine Solarzelle liefert hier nur ${fmt(per)} kW${s.solarKw ? ' (dein Spielwert)' : ` (berechnet für ${fmt(s.au)} AU)`}, bei ${h.mid} Mid-Slots also höchstens ${fmt(per * h.mid)} kW im Stand – ein Bergbaulaser I braucht allein 90 kW.` : '';
+  let mineHint = '';
+  if (s.role === 'bergbau' && !block.length) {
+    const b = optimize(h, 'bergbau', {t1: s.prefs.t1}, env).stats;
+    if (b.mine > 0 && b.runS / 60 < b.fillMin) mineHint = ` Beim Abbau im Stand ist die Batterie nach ${fmtT(b.runS)} leer, der Frachtraum (${fmt(b.cargo)} m³) aber erst nach ${fmtT(b.fillMin * 60)} voll. Zwischendurch Schub geben (der Dynamo lädt nach), näher an die Sonne oder den Solarwert aus dem Spiel eintragen.`;
+  }
+  return `<span class="r">Kein gültiges Fitting für die ${esc(h.id)} mit diesen Vorgaben</span> (das Fitting unten bleibt unverändert).${block.length ? ` Es klappt ohne: ${block.map(lab).join(' oder ')}.` : ' Präferenzen lockern oder anderes Schiff wählen.'}${solarHint}${mineHint}`;
+}
 /* Optimierung ausführen und ins Fitting übernehmen */
 function shOptimize() {
   const {h, s, env} = curFit();
   if (!s.role) { ui.sh.msg = 'Bitte zuerst eine Rolle wählen.'; return; }
   const t0 = Date.now(), r = optimize(h, s.role, s.prefs, env);
-  if (!r.ok) { ui.sh.msg = '<span class="r">Mit diesen Vorgaben passt kein gültiges Fitting auf die ' + esc(h.id) + '.</span> Präferenzen lockern oder anderes Schiff wählen.'; return; }
+  if (!r.ok) { ui.sh.msg = shFail(h, s, env); return; }
   state.fits[h.id] = r.fit; s.auto = true;
   const st = r.stats, key = s.role === 'fracht' ? fmt(st.cargo) + ' m³ Fracht' : s.role === 'bergbau' ? fmt(st.mine) + ' m³/Min Abbau' : s.role === 'kampf' ? fmt(st.dps) + ' DPS, ' + fmt(Math.round(st.ehp)) + ' EHP' : 'ausgewogen, autark';
   ui.sh.msg = `✔ Optimiert: <b>${key}</b> · Tempo ${fmt(st.speed)} m/s · ${fmt(r.evals)} Varianten geprüft in ${Date.now() - t0} ms.`;
