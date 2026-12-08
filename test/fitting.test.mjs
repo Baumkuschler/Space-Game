@@ -1,0 +1,169 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from './load.mjs';
+
+const app = load();
+const H = id => app.hullOf(id);
+const fit = (h, o) => ({...app.emptyFit(h), ...o});
+const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+
+test('ship database has all six wiki ships with their slot layouts', () => {
+  assert.deepEqual([...app.HULLS.map(h => h.id)], ['Matsushima', 'Weasel', 'Moskva', 'GX3', 'Armadillo', 'Märzbach']);
+  const w = H('Weasel');
+  assert.deepEqual([w.hi, w.mid, w.lo, w.cpu, w.net, w.cargo, w.harness], [3, 3, 3, 114, 175, 250, 'M']);
+  assert.equal(H('GX3').hi, 0);
+});
+
+test('CPU and Netz add up and over-fitting is flagged as invalid', () => {
+  const h = H('Matsushima');
+  const f = fit(h, {hi: ['Bergbaulaser I', 'Bergbaulaser I'], mid: [null, null], lo: [null, null]});
+  const s = app.fitStats(h, f);
+  assert.equal(s.cpu, 10 + 10 + 5 + 2);   // 2 Laser + Antrieb I + Kabelbaum S I
+  assert.equal(s.net, 20 + 20 + 10 + 2);
+  assert.ok(s.cpu <= h.cpu && s.net <= h.net);
+  const g = fit(h, {hi: ['Ionenkanone I', 'Ionenkanone I'], mid: [null, null], lo: [null, null]});
+  const t = app.fitStats(h, g);
+  assert.equal(t.net, 35 + 35 + 10 + 2);   // 82 > 78
+  assert.equal(t.ok, false);
+  assert.ok(t.issues.some(([k, m]) => k === 'err' && m.includes('Netz')));
+});
+
+test('Kabelbaum load = (Grundlast + laufende Verbraucher) × (1 + Verlust)', () => {
+  const h = H('Matsushima');
+  const f = fit(h, {hi: ['Bergbaulaser I', null], mid: ['Schmelze an Bord I', null], lo: ['Batterie I', null]});
+  let s = app.fitStats(h, f);
+  close(s.harLoad, (8 + 90 + 60) * 1.08);
+  assert.equal(s.harCap, 175);
+  f.off = {hi0: true};                          // Laser aus
+  s = app.fitStats(h, f);
+  close(s.harLoad, (8 + 60) * 1.08);
+  f.harness = 'Kabelbaum S II'; f.off = {};
+  s = app.fitStats(h, f);
+  close(s.harLoad, (8 + 90 + 60) * 1.05);
+  assert.equal(s.harCap, 220);
+});
+
+test('Energieverstärker raises Kabelbaum throughput by 25 %', () => {
+  const h = H('Weasel');
+  const s = app.fitStats(h, fit(h, {lo: ['Energieverstärker', null, null]}));
+  close(s.harCap, 260 * 1.25);
+});
+
+test('power balance: dynamo only under thrust, solar in both, battery runtime', () => {
+  const h = H('Matsushima');
+  const f = fit(h, {hi: ['Bergbaulaser I', null], mid: ['Solarzelle I', null], lo: ['Batterie I', null]});
+  const s = app.fitStats(h, f);
+  assert.equal(s.dynamo, 120);
+  assert.equal(s.solar, 120);
+  close(s.netT, 120 + 120 - (8 + 90));
+  close(s.netS, 120 - (8 + 90));
+  assert.equal(s.runS, Infinity);
+  /* ohne Solarzelle: 98 kW fehlen im Stand, 3 kWh reichen 3 × 3600 / 98 s */
+  const g = fit(h, {hi: ['Bergbaulaser I', null], mid: [null, null], lo: ['Batterie I', null]});
+  const t = app.fitStats(h, g);
+  close(t.netS, -98);
+  close(t.runS, 3 * 3600 / 98);
+  assert.ok(t.issues.some(([k, m]) => k === 'warn' && m.includes('BLACKOUT')));
+  /* ohne Batterie: sofortiger Blackout gilt als Fehler */
+  g.lo = [null, null];
+  assert.equal(app.fitStats(h, g).ok, false);
+});
+
+test('Weasel dynamo gives 168 kW with Antrieb I, Dynamo-Regler adds 15 %, solar falls with 1/AU²', () => {
+  const h = H('Weasel');
+  close(app.fitStats(h, fit(h, {})).dynamo, 168);
+  close(app.fitStats(h, fit(h, {lo: ['Dynamo-Regler', null, null]})).dynamo, 168 * 1.15);
+  close(app.fitStats(h, fit(h, {mid: ['Solarzelle I', null, null]}), 2).solar, 30);
+});
+
+test('Nachbrenner counts under thrust only', () => {
+  const h = H('Weasel');
+  const s = app.fitStats(h, fit(h, {mid: ['Nachbrenner', null, null]}));
+  assert.equal(s.loadT, 12 + 80);
+  assert.equal(s.loadS, 12);
+  close(s.speedAB, (110 + 15) * 1.5);
+});
+
+test('cargo, speed and mining bonuses', () => {
+  const h = H('Weasel');
+  const s = app.fitStats(h, fit(h, {hi: ['Bergbaulaser I', 'Bergbaulaser II', null], lo: ['Frachtraumerweiterung I', 'Frachtraumerweiterung II', 'Abbauverstärker']}));
+  close(s.cargo, 250 * (1 + 0.33 + 0.5));
+  close(s.speed, (110 + 15) * (1 - 0.05 - 0.10));
+  close(s.mine, (30 + 50) * 1.1);
+  close(s.fillMin, s.cargo / s.mine);
+  assert.equal(s.lst, 2);
+});
+
+test('defence: shield, armour, hull and resistances', () => {
+  const h = H('Moskva');
+  const s = app.fitStats(h, fit(h, {mid: ['Deflektor-Modul I', 'Deflektorverstärker I', null], lo: ['Panzerplatte I', 'Strukturverstärkung', 'Resistenzbeschichtung Ionen II']}));
+  close(s.shield, 6000 * 1.37);
+  close(s.armor, 3000 * 1.37);
+  close(s.hull, 3000 * 1.2);
+  close(s.ehpT.I, s.shield / 0.75 + s.armor / 0.75 + s.hull);
+  close(s.ehpT.B, s.shield + s.armor + s.hull);
+  /* gemischter Schaden: HP ÷ durchschnittlich durchgelassener Anteil */
+  const pass = (0.75 + 1 + 1) / 3;
+  close(s.ehp, s.shield / pass + s.armor / pass + s.hull);
+});
+
+test('weapon bonuses: Waffenverstärker +10 %, Ionenfokussierer +10 % damage at 8 % slower rate', () => {
+  const h = H('Weasel');
+  close(app.fitStats(h, fit(h, {hi: ['Ionenkanone I', null, null], lo: ['Waffenverstärker', null, null]})).dps, 95 * 1.1);
+  close(app.fitStats(h, fit(h, {hi: ['Ionenkanone I', 'Railgun I', null], lo: ['Ionenfokussierer', null, null]})).dps, 95 * 1.1 / 1.08 + 95);
+});
+
+test('cleanFit repairs slot counts, unknown modules and wrong harness size', () => {
+  const h = H('Matsushima');
+  const f = app.cleanFit(h, {drive: 'Antrieb II', harness: 'Kabelbaum L I', hi: ['Bergbaulaser I', 'Quatsch', 'Railgun I'], mid: ['Panzerplatte I'], lo: []});
+  assert.deepEqual([...f.hi], ['Bergbaulaser I', null]);
+  assert.deepEqual([...f.mid], [null, null]);
+  assert.equal(f.harness, 'Kabelbaum S I');
+  assert.equal(f.drive, 'Antrieb II');
+  assert.deepEqual(JSON.parse(JSON.stringify(app.cleanFit(h, undefined))), JSON.parse(JSON.stringify(app.stdFit(h))));
+});
+
+/* Optimierer gegen vollständige Suche über dieselben Kandidaten */
+function brute(h, role, P) {
+  const C = {drive: app.MODS.filter(m => m.slot === 'drive' && (!P.t1 || !m.pricey)).map(m => m.n),
+    har: app.MODS.filter(m => m.slot === 'har' && m.size === h.harness && (!P.t1 || !m.pricey)).map(m => m.n)};
+  for (const k of ['hi', 'mid', 'lo']) C[k] = [null, ...app.MODS.filter(m => m.slot === k && m.fx !== 0 && (!P.t1 || !m.pricey) && app.relevant(m, role, P)).map(m => m.n)];
+  const multi = (c, n, from = 0) => n === 0 ? [[]] : c.slice(from).flatMap((x, i) => multi(c, n - 1, from + i).map(r => [x, ...r]));
+  let best = -Infinity;
+  for (const hi of multi(C.hi, h.hi)) for (const mid of multi(C.mid, h.mid)) for (const lo of multi(C.lo, h.lo)) for (const drive of C.drive) for (const harness of C.har) {
+    const f = app.roleOff(h, {drive, harness, hi, mid, lo, off: {}}, role, P);
+    const s = app.fitScore(h, f, role, P, 1).score;
+    if (s > best) best = s;
+  }
+  return best;
+}
+for (const [role, P] of [['bergbau', {}], ['bergbau', {autark: true}], ['fracht', {}], ['fracht', {fast: true}], ['allround', {t1: true}], ['kampf', {t1: true}]]) {
+  test(`optimizer finds the brute-force optimum on the Matsushima: ${role} ${JSON.stringify(P)}`, () => {
+    const h = H('Matsushima'), r = app.optimize(h, role, P, 1);
+    assert.ok(r.ok);
+    close(r.score, brute(h, role, P), 1e-6 * Math.abs(r.score));
+  });
+}
+
+test('optimizer respects the preferences', () => {
+  const h = H('Weasel');
+  const names = r => [r.fit.drive, r.fit.harness, ...r.fit.hi, ...r.fit.mid, ...r.fit.lo].filter(Boolean);
+  const t1 = app.optimize(h, 'kampf', {t1: true});
+  assert.ok(names(t1).every(n => !/ II$/.test(n) && n !== 'Sprungantrieb I' && n !== 'Langrohr-Ionenkanone'));
+  const sm = app.optimize(h, 'fracht', {smelt: true});
+  assert.ok(names(sm).includes('Schmelze an Bord I'));
+  const au = app.optimize(h, 'bergbau', {autark: true});
+  assert.ok(names(au).includes('Solarzelle I') && au.stats.bat > 0 && au.stats.netS >= 0);
+  const fast = app.optimize(h, 'fracht', {fast: true}), slow = app.optimize(h, 'fracht', {});
+  assert.ok(fast.stats.speedAB >= slow.stats.speedAB);
+});
+
+test('mining fits never black out before the hold is full', () => {
+  for (const h of app.HULLS.filter(h => h.hi > 0)) {
+    const r = app.optimize(h, 'bergbau', {});
+    assert.ok(r.ok, h.id);
+    assert.ok(r.stats.mine > 0 && r.stats.runS / 60 >= r.stats.fillMin - 1e-9, h.id);
+    assert.ok(r.stats.ok, h.id);
+  }
+  assert.equal(app.optimize(H('GX3'), 'bergbau', {}).ok, false);   // GX3 hat keine High-Slots
+});
