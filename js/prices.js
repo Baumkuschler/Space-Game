@@ -3,31 +3,34 @@
 /* ---- Preise ---- */
 function sellNote() {
   const s = sellPct(), src = s.src === 'eigen' ? 'eigener Wert' : s.src === 'gelernt' ? `aus ${s.n} deiner eingetragenen Verkaufspreise gelernt` : 'im Spiel bestätigt bei normalem Lager (Station Mistral), bis du mindestens 3 Verkaufspreise einträgst';
-  return `Gerechnet wird mit dem Verkaufspreis: ohne eigenen Eintrag ${fmt(s.pct)} % vom Wiki-Grundpreis (${src}). Mengenabschlag ${qtyOn() ? 'an: je mehr du an einer Station verkaufst, desto tiefer fällt der Preis, bis zum Wiki-Mindestpreis bei vollem Lager' : 'aus'} (Einstellungen im Tab „Preise“).`;
+  return `Gerechnet wird mit dem Verkaufspreis: ohne eigenen Eintrag ${fmt(s.pct)} % vom Wiki-Grundpreis (${src}). Mengenabschlag ${qtyOn() ? 'an: jedes verkaufte Stück füllt das Lager und senkt den Preis (im Spiel gemessene Kurve), bis zum Wiki-Mindestpreis' : 'aus'} (Einstellungen im Tab „Preise“).`;
 }
 function sellCard() {
-  const st = state.settings, auto = sellPct(), gs = state.goods.filter(g => MINP[g.id]).sort((a, b) => a.name.localeCompare(b.name, 'de')), cal = Object.entries(state.depth || {}).filter(([g, d]) => d > 0 && G(g));
-  const ex = 'Eisen', exP = sellEst(ex), exD = depth(ex), exR = n => sellRev(ex, exP, n);
+  const st = state.settings, auto = sellPct(), gs = state.goods.filter(g => MINP[g.id]).sort((a, b) => a.name.localeCompare(b.name, 'de')), cal = Object.entries(state.nstock || {}).filter(([g, d]) => d > 0 && G(g));
+  const ex = 'Läufe', exP = sellEst(ex), exD = depth(ex, exP), exR = n => sellRev(ex, exP, n);
   return `<h2>Verkaufspreis und Mengenabschlag</h2><div class="card"><div class="row">
   <label>Verkaufspreis ohne Eintrag (% vom Grundpreis)<input inputmode="decimal" data-set="sellPct" placeholder="automatisch: ${fmt(auto.src === 'eigen' ? SELL_DEF : auto.pct)}" value="${num(st.sellPct) && st.sellPct > 0 ? String(st.sellPct).replace('.', ',') : ''}"></label>
-  <label>Markttiefe ohne Kalibrierung (Cr Warenwert bis Lager voll)<input inputmode="decimal" data-set="depthCr" placeholder="${fmt(DEPTH_DEF)}" value="${st.depthCr > 0 ? st.depthCr : ''}"></label>
+  <label>Normalbestand, wenn nicht gemessen (Stück)<input inputmode="decimal" data-set="nstockDef" placeholder="${fmt(NSTOCK_DEF)}" value="${st.nstockDef > 0 ? st.nstockDef : ''}"></label>
   <label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-qty${qtyOn() ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Mengenabschlag einrechnen</label></div>
   <div class="sub">${sellNote()}</div>
-  <div class="sub"><b>Woher das kommt:</b> Laut Fan-Wiki ist der Grundpreis der Preis bei normalem Lagerbestand in tau Ceti, „Min.“ der schlechteste Verkaufspreis bei vollem Lager (Eisen: Grundpreis ${money(REF[ex])}, Min. ${money(MINP[ex])}). Seit 0.6.1 zeigt das Spiel vor dem Verkauf Gesamterlös und Ø-Preis und meldet, wenn der Markt weniger abnimmt. <b>Annahmen</b> (nicht offiziell): Der Preis fällt je Stück um denselben Faktor, vom Startpreis bis Min.; danach nimmt der Markt nichts mehr. Ohne Kalibrierung ist das Lager nach ${fmt(st.depthCr > 0 ? st.depthCr : DEPTH_DEF)} Cr Warenwert voll, mindestens aber nach ${DEPTH_MIN} Stück. Jeder Verkauf startet bei Normalbestand; wie schnell sich das Lager erholt, ist unbekannt. Beispiel Eisen mit diesen Werten: 1. Stück ${money(exP)}, ${isFinite(exD) ? `Lager voll nach ${fmt(Math.round(exD))} Stück, 500 Stück bringen Ø ${money(Math.round(exR(500).avg))}` : 'ohne Mengenabschlag'}.</div>
-  <div style="margin-top:10px"><b>Aus dem Spiel kalibrieren</b> <span class="rank">Verkaufsmenge im Markt einstellen und Preis für 1 Stück sowie den angezeigten Ø-Preis abschreiben. Das ersetzt die Schätzung der Markttiefe für diese Ware.</span></div>
-  <div class="row"><label>Ware<select id="cal-g">${opts(gs, ui.calG || 'Eisen')}</select></label><label>Preis 1 Stück<input id="cal-p" inputmode="decimal" style="width:110px"></label><label>Menge<input id="cal-q" inputmode="numeric" style="width:110px"></label><label>Ø-Preis laut Spiel<input id="cal-a" inputmode="decimal" style="width:110px"></label><button class="b" data-act="calib">Übernehmen</button></div>
-  ${cal.length ? `<div class="sub">Kalibriert: ${cal.map(([g, d]) => `${esc(G(g).name)}: Lager voll nach ${isFinite(d) ? fmt(Math.round(d)) + ' Stück' : '∞'} <button class="d" data-act="calDel" data-id="${esc(g)}" title="Kalibrierung löschen">×</button>`).join(' · ')}</div>` : ''}</div>`;
+  <div class="sub"><b>Woher das kommt:</b> Im Spiel gemessen (Station Mistral, tau Ceti, 0.6.1): Bei normalem Lager zahlt der Markt 85 % vom Grundpreis und verkauft für 115 %. Jedes verkaufte Stück erhöht den Lagerbestand um 1, der Preis fällt dann mit √((Normalbestand + 3) ÷ (Bestand + 3)). Das passt auf 1 Cr genau zu allen gemessenen Verkäufen. Der Markt nimmt nur, bis der Preis den Wiki-Mindestpreis erreicht. Der Normalbestand ist je Ware verschieden (Spalte „Bestand“ im Markt); gemessen für ${fmt(Object.keys(NSTOCK).length)} Waren, sonst ${fmt(st.nstockDef > 0 ? st.nstockDef : NSTOCK_DEF)} Stück. Das Lager erholt sich in Schritten, beobachtet etwa jede Minute. Beispiel Läufe (Normalbestand ${fmt(nstock(ex))}): 1. Stück ${money(Math.round(exP))}, 50 Stück bringen Ø ${money(Math.round(exR(50).avg))}, der Markt nimmt höchstens ${fmt(Math.round(exD))} Stück.</div>
+  <div style="margin-top:10px"><b>Normalbestand eintragen</b> <span class="rank">Am einfachsten die Spalte „Bestand“ im Markt ablesen, solange niemand verkauft hat. Oder aus der Verkaufsvorschau: Preis für 1 Stück, Menge und Ø-Preis abschreiben.</span></div>
+  <div class="row"><label>Ware<select id="cal-g">${opts(gs, ui.calG || 'Eisen')}</select></label><label>Bestand im Markt<input id="cal-s" inputmode="numeric" style="width:110px"></label><span class="rank">oder</span><label>Preis 1 Stück<input id="cal-p" inputmode="decimal" style="width:110px"></label><label>Menge<input id="cal-q" inputmode="numeric" style="width:110px"></label><label>Ø-Preis laut Spiel<input id="cal-a" inputmode="decimal" style="width:110px"></label><button class="b" data-act="calib">Übernehmen</button></div>
+  ${cal.length ? `<div class="sub">Eingetragen: ${cal.map(([g, d]) => `${esc(G(g).name)}: Normalbestand ${isFinite(d) ? fmt(Math.round(d)) : '∞'} <button class="d" data-act="calDel" data-id="${esc(g)}" title="Eintrag löschen">×</button>`).join(' · ')}</div>` : ''}</div>`;
 }
 function calib() {
   const g = document.getElementById('cal-g').value, v = id => parseNum(document.getElementById(id).value);
-  const p0 = v('cal-p'), q = v('cal-q'), a = v('cal-a');
+  const sN = v('cal-s'), p0 = v('cal-p'), q = v('cal-q'), a = v('cal-a');
   ui.calG = g;
-  if (!(p0 > 0 && q > 0 && a > 0)) return toast('Bitte Preis für 1 Stück, Menge und Ø-Preis eintragen.');
-  if (a > p0) return toast('Der Ø-Preis kann beim Verkaufen nicht über dem Preis für 1 Stück liegen.');
-  const D = calibDepth(g, p0, q, a);
-  if (D == null) return toast('Für diese Ware ist kein Mindestpreis bekannt.');
-  state.depth = state.depth || {}; state.depth[g] = isFinite(D) ? Math.round(D) : 1e12;
-  save(); render(); toast(`${G(g)?.name || g}: Lager voll nach etwa ${isFinite(D) ? fmt(Math.round(D)) : '∞'} Stück.`);
+  let T = sN > 0 ? sN : null;
+  if (T == null) {
+    if (!(p0 > 0 && q > 0 && a > 0)) return toast('Bitte den Bestand oder Preis für 1 Stück, Menge und Ø-Preis eintragen.');
+    if (a > p0) return toast('Der Ø-Preis kann beim Verkaufen nicht über dem Preis für 1 Stück liegen.');
+    T = calibStock(g, p0, q, a);
+    if (T == null) return toast('Aus diesen Zahlen lässt sich kein Bestand berechnen.');
+  }
+  state.nstock = state.nstock || {}; state.nstock[g] = isFinite(T) ? Math.max(1, Math.round(T)) : 1e9;
+  save(); render(); toast(`${G(g)?.name || g}: Normalbestand ${isFinite(T) ? fmt(Math.max(1, Math.round(T))) : '∞'} Stück.`);
 }
 function priceGoods() {
   const f = ui.pf, has = g => state.stations.some(s => { const p = state.prices[g.id + '|' + s.id]; return p && (num(p.buy) || num(p.sell)); });

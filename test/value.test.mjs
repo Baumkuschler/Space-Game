@@ -39,9 +39,22 @@ test('inventory value ignores unknown goods and zero quantities', () => {
 
 test('large amounts are split across stations because each market has its own stock', () => {
   app.state = app.defaults();
-  const V = app.valueInv({Eisen: 3575});
+  const V = app.valueInv({Eisen: 600});
   const x = V.items[0];
   assert.ok(Object.keys(x.split.at).length > 1);
-  assert.equal(Object.values(x.split.at).reduce((a, b) => a + b, 0), 3575);
+  assert.equal(Object.values(x.split.at).reduce((a, b) => a + b, 0), 600);
   assert.ok(x.split.rev > x.bestRev);
+});
+
+test('batch plan: portions with recovery earn more than selling all at once', () => {
+  app.state = app.defaults();
+  const P = app.batchPlan('Läufe', 1258, 286, 0.1);
+  assert.equal(P.n, 8); assert.equal(P.runs, 36);
+  assert.ok(P.last >= 1258 * 0.9 - 1e-9);
+  assert.ok(P.rev > P.once);
+  const A = app.batchPlan('Läufe', 1258, 286, 1);
+  assert.ok(A.n >= 168 && A.n <= 171);
+  app.state.val = {'Läufe': 286, Leiterkabel: 1617};
+  const html = app.valResults();
+  assert.ok(html.includes('So verkaufst du am besten') && html.includes('val-loss'));
 });

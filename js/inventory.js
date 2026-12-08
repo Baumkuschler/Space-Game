@@ -55,7 +55,7 @@ function planInv() {
     const SEG = 6, tr = [];
     for (const g of goods) {
       const p0 = pr(g); if (p0 == null) continue;
-      const D = qtyOn() ? depth(g) : Infinity, lin = !isFinite(D) || !(MINP[g] && MINP[g] < p0);
+      const D = qtyOn() ? depth(g, p0) : Infinity, lin = !isFinite(D) || !(MINP[g] && MINP[g] < p0);
       if (lin) { tr.push({g, p: p0, cap: Infinity}); continue; }
       for (let k = 0; k < SEG; k++) { const a = sellRev(g, p0, D * k / SEG).rev, b = sellRev(g, p0, D * (k + 1) / SEG).rev; tr.push({g, p: (b - a) / (D / SEG), cap: D / SEG}); }
     }
