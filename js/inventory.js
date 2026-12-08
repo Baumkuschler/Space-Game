@@ -39,7 +39,8 @@ function simplex(c, A, b) {
   const x = new Float64Array(n); basis.forEach((bv, i) => { if (bv < n) x[bv] = T[i][W - 1]; });
   return x;
 }
-function planInv() {
+/* lam = Wert deiner Zeit in Cr je Sekunde Anlagenzeit: 0 = maximaler Gewinn, Infinity = nichts verarbeiten */
+function planInv(lam = 0) {
   state.inv = state.inv || {}; state.base = state.base || {};
   const inv = {}, cache = {};
   for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
@@ -47,6 +48,7 @@ function planInv() {
   const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
   const avail = new Set(Object.keys(inv)), use = [];
   for (let grew = true; grew;) { grew = false; for (const r of [...pool]) if (r.ing.every(i => avail.has(i.good))) { pool.delete(r); use.push(r); outsOf(r).forEach(o => { if (o.qty > 0) avail.add(o.good); }); grew = true; } }
+  if (!(lam < Infinity)) use.length = 0;
   const goods = [...avail], gi = Object.fromEntries(goods.map((g, i) => [g, i]));
   const xr = new Map();
   if (use.length) {
@@ -64,7 +66,7 @@ function planInv() {
     use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
     tr.forEach((t, k) => { A[gi[t.g]][use.length + k] = 1; });
     caps.forEach(([, k], i) => { A[goods.length + i][use.length + k] = 1; });
-    const c = [...use.map(r => -(r.fee || 0)), ...tr.map(t => t.p)];
+    const c = [...use.map(r => -(r.fee || 0) - lam * (r.secs || 0)), ...tr.map(t => t.p)];
     const x = simplex(c, A, [...goods.map(g => inv[g] || 0), ...caps.map(([t]) => t.cap)]);
     if (!x) return {error: true};
     use.forEach((r, j) => xr.set(r, x[j]));
@@ -87,7 +89,25 @@ function planInv() {
   const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => { const s = sellRev(g, pr(g), q); return {g, q, p: pr(g), rev: s.rev, avg: s.avg, last: s.last, left: q - s.sold}; }).sort((a, b) => (b.rev || 0) - (a.rev || 0));
   const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
   const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
-  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+  return {lam, time: Object.values(secs).reduce((a, b) => a + b, 0), inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+}
+/* Auswahl „mehr oder weniger verarbeiten“: Pläne für verschiedene Zeitwerte, nur solche, bei denen mehr Zeit auch mehr Gewinn bringt */
+const LAMS = [Infinity, 2000, 1000, 500, 300, 200, 130, 80, 50, 35, 20, 13, 8, 5, 3, 2, 1, 0.5, 0];
+function invOptions() {
+  const all = [];
+  for (const l of LAMS) { const p = planInv(l); if (p.error) return {error: true}; all.push(p); }
+  const fr = [];
+  for (const p of all.sort((a, b) => a.time - b.time || b.total - a.total)) {
+    const last = fr[fr.length - 1];
+    if (!last) { fr.push(p); continue; }
+    if (p.total > last.total + Math.max(1, Math.abs(last.total) * 0.002)) { if (p.time <= last.time + 1) fr[fr.length - 1] = p; else fr.push(p); }
+  }
+  /* höchstens 6 Stufen, gleichmäßig über die Zeit verteilt; erste und letzte bleiben */
+  if (fr.length <= 6) return fr;
+  const out = [fr[0]], T = fr[fr.length - 1].time;
+  for (let k = 1; k < 5; k++) { const t = T * k / 5, c = fr.slice(1, -1).reduce((a, b) => Math.abs(b.time - t) < Math.abs(a.time - t) ? b : a); if (!out.includes(c)) out.push(c); }
+  out.push(fr[fr.length - 1]);
+  return out.sort((a, b) => a.time - b.time);
 }
 /* Inventar-Screenshot auslesen */
 async function ocrText(blob) {
@@ -445,33 +465,55 @@ function renderInv() {
   h += `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>`;
   return h + `<div id="inv-results">${invResults()}</div>`;
 }
-/* Ergebnis: wird bei jeder \u00c4nderung des Bestands sofort neu berechnet */
+/* Ergebnis: wird bei jeder Änderung des Bestands neu berechnet (Optionen zwischengespeichert) */
+ui.invDone = {};
+function invOptCached() {
+  const key = JSON.stringify([state.inv, state.base, state.prices, state.settings, state.nstock, ui.inv, ui.tier, ui.loc, save.v]);
+  if (invOptCached.k !== key) { invOptCached.k = key; invOptCached.v = invOptions(); }
+  return invOptCached.v;
+}
+function optName(o, i, n) {
+  if (!o.plan.length) return '💰 Sofort verkaufen';
+  if (i === n - 1) return '🏭 Maximaler Gewinn';
+  return ['', '⚡ Schnelles Geld', '⚖️ Ausgewogen', '📈 Mehr verarbeiten', '📈 Noch mehr', '📈 Fast alles'][i] || 'Stufe ' + i;
+}
+function invChart(os, sel) {
+  const W = 360, H = 120, px = 34, py = 14, T = Math.max(1, os[os.length - 1].time), lo = Math.min(...os.map(o => o.total)), hi = Math.max(...os.map(o => o.total)), R = Math.max(1, hi - lo);
+  const X = t => px + (W - px - 10) * t / T, Y = v => H - py - (H - 2 * py) * (v - lo) / R;
+  const pts = os.map(o => `${X(o.time).toFixed(1)},${Y(o.total).toFixed(1)}`).join(' ');
+  return `<svg class="ichart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Reinerlös über Verarbeitungszeit"><line x1="${px}" y1="${H - py}" x2="${W - 10}" y2="${H - py}" class="ax"/><line x1="${px}" y1="${py - 6}" x2="${px}" y2="${H - py}" class="ax"/><text x="${W - 10}" y="${H - 2}" text-anchor="end">Zeit → ${fmtT(T)}</text><text x="${px - 4}" y="${py}" text-anchor="end">Cr</text><polyline points="${pts}" class="ln"/>${os.map((o, i) => `<circle cx="${X(o.time).toFixed(1)}" cy="${Y(o.total).toFixed(1)}" r="${i === sel ? 7 : 4.5}" class="${i === sel ? 'on' : ''}" data-act="invOpt" data-i="${i}"><title>${esc(optName(o, i, os.length))}: ${money(o.total)} in ${fmtT(o.time)}</title></circle>`).join('')}</svg>`;
+}
 function invResults() {
   if (!Object.keys(state.inv).some(g => state.inv[g] > 0 && G(g))) return '';
-  const P = planInv();
-  if (P.error) return `<div class="hint">Die Berechnung war nicht m\u00f6glich (zyklische Rezepte?). Bitte Anlagen oder Stufe einschr\u00e4nken.</div>`;
-  const nm = g => esc(G(g)?.name || g), tot = Object.values(P.secs).reduce((a, b) => a + b, 0);
-  const cell = (l, v, b) => `<div>${l}<br>${b ? '<b>' + v + '</b>' : v}</div>`;
-  let h = `<h2>Ergebnis</h2><div class="card" style="border:2px solid var(--ac)"><b>Gesamtbilanz</b>`
-    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Verkaufserlös nach Verarbeitung', money(P.gross))}${cell('− Gebühren (Anlagen)', money(P.fees))}${cell('= Reinerlös mit Verarbeitung', money(P.total), 1)}</div>`
-    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Reinerlös ohne Verarbeitung (alles direkt verkaufen)', money(P.base), 1)}${cell('Mehrgewinn durch Verarbeitung', gain(P.total - P.base, ' Cr'))}${cell('Zeit (nacheinander)', fmtT(tot))}</div>`
-    + `<div class="sub">Gebühren = Nutzungsgebühr der Fabrik/Raffinerie je Durchgang (aus der Wiki). Sie sind im Reinerlös bereits abgezogen. Du brauchst sie als Bargeld vorab (bzw. während der Produktion) und bekommst sie über den höheren Verkaufserlös zurück. Dein Bestand gilt als bereits vorhanden, daher zählen keine Einkaufskosten.</div>`
-    + `${P.missing.length ? `<div class="sub"><span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span></div>` : ''}</div>`;
-  /* Produktionsplan, getrennt nach Anlage (Schrittnummern gelten \u00fcber alle Anlagen) */
-  const steps = P.plan.map((p, i) => ({...p, n: i + 1})), order = [...FAC.map(f => f[0]), ...new Set(steps.map(p => p.r.where).filter(w => !FAC.some(f => f[0] === w)))];
-  h += `<h2>Produktionsplan</h2>`;
-  if (!steps.length) h += `<div class="card"><div class="sub">Mit diesen Preisen lohnt sich keine Verarbeitung: alles direkt verkaufen.</div></div>`;
-  else h += `<div class="cards">` + order.map(w => {
-    const ps = steps.filter(p => p.r.where === w);
-    if (!ps.length) return '';
-    const t = ps.reduce((s, p) => s + p.k * p.r.secs, 0), f = ps.reduce((s, p) => s + p.k * (p.r.fee || 0), 0), n = ps.reduce((s, p) => s + p.k, 0), lab = (FAC.find(x => x[0] === w) || [0, esc(w)])[1];
-    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${lab}</b><span class="rank">${fmtT(t)} \u00b7 Geb\u00fchr ${money(f)} \u00b7 ${fmt(n)} Durchg.</span></div>` + ps.map(p => `<div style="padding:6px 0;border-top:1px solid var(--bd);font-size:.9rem"><div style="display:flex;justify-content:space-between;gap:8px"><span><span class="rank">#${p.n}</span> <b>${fmt(p.k)}\u00d7 ${esc(recName(p.r))}</b></span><span class="rank">${fmtT(p.k * p.r.secs)}${p.r.fee ? ' \u00b7 ' + money(p.k * p.r.fee) : ''}</span></div><div class="rank">\u2190 ${p.r.ing.map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div><div class="rank">\u2192 ${outsOf(p.r).map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div></div>`).join('') + `</div>`;
-  }).join('') + `</div>`;
+  const os = invOptCached();
+  if (os.error || !os.length) return `<div class="hint">Die Berechnung war nicht möglich (zyklische Rezepte?). Bitte Anlagen oder Stufe einschränken.</div>`;
+  let sel = os.findIndex(o => o.lam === ui.inv.lam);
+  if (sel < 0) sel = ui.inv.lam === undefined ? os.length - 1 : os.reduce((b, o, i) => Math.abs(Math.log1p(o.lam === Infinity ? 1e6 : o.lam) - Math.log1p(ui.inv.lam === Infinity ? 1e6 : ui.inv.lam)) < Math.abs(Math.log1p(os[b].lam === Infinity ? 1e6 : os[b].lam) - Math.log1p(ui.inv.lam === Infinity ? 1e6 : ui.inv.lam)) ? i : b, 0);
+  const P = os[sel], base = P.base, max = os[os.length - 1];
+  const nm = g => esc(G(g)?.name || g), extra = o => o.total - base, perH = o => o.time > 0 ? extra(o) / o.time * 3600 : null;
+  /* 1. Auswahl */
+  let h = `<h2>Wie viel willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Links: schnell an Geld, weniger Gewinn. Rechts: alles verarbeiten, mehr Gewinn, dauert länger. Zeit = alle Durchgänge nacheinander.</div>`
+    + (os.length > 1 ? `<input type="range" class="islider" min="0" max="${os.length - 1}" step="1" value="${sel}" data-invopt aria-label="Mehr oder weniger verarbeiten"><div class="islabels"><span>⚡ schneller Geld</span><span>mehr Gewinn 🏭</span></div>` : '')
+    + `<div class="iopts">${os.map((o, i) => `<button class="iopt${i === sel ? ' on' : ''}" data-act="invOpt" data-i="${i}"><b>${optName(o, i, os.length)}</b><span class="big">${money(Math.round(o.total))}</span><span>${o.time ? fmtT(o.time) : 'sofort'}${o.plan.length ? ' · ' + fmt(o.plan.length) + ' Schritte' : ''}</span>${o.time ? `<span class="g">+${fmt(Math.round(extra(o)))} Cr</span><span class="rank">${fmt(Math.round(perH(o)))} Cr/Std · ${fmt(Math.round(extra(o) / Math.max(1, extra(max)) * 100))} % vom Max.</span>` : '<span class="rank">alles direkt verkaufen</span>'}</button>`).join('')}</div>`
+    + (os.length > 2 ? invChart(os, sel) : '') + `</div>`;
+  /* 2. Bilanz der gewählten Stufe */
+  const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v}</b></div>`;
+  h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit', P.time ? fmtT(P.time) : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
+    + `<div class="sub">Gebühren = Nutzungsgebühr der Anlage je Durchgang (Wiki), im Reinerlös schon abgezogen. Du brauchst sie als Bargeld vorab. Dein Bestand gilt als vorhanden, es zählen keine Einkaufskosten.${P.missing.length ? ` <span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span>` : ''}</div>`;
+  /* 3. Produktionsplan als abhakbare Schrittliste */
+  if (P.plan.length) {
+    const pr = P.pr, val = (list, k) => list.reduce((s, x) => s + x.qty * k * (pr(x.good) || 0), 0);
+    const rows = P.plan.map((p, i) => { const add = val(outsOf(p.r), p.k) - val(p.r.ing, p.k) - p.k * (p.r.fee || 0), t = p.k * p.r.secs; return {...p, n: i + 1, add, t, ph: t > 0 ? add / t * 3600 : null, id: p.r.id || recName(p.r)}; });
+    const done = rows.filter(x => ui.invDone[x.id]).length;
+    h += `<h2>Produktionsplan <span class="rank">${fmt(done)} von ${fmt(rows.length)} erledigt</span></h2><div class="tw"><table class="plan"><thead><tr><th></th><th>#</th><th>Anlage</th><th>Herstellen</th><th>Zutaten → Ergebnis</th><th>Zeit</th><th>Gebühr</th><th>Mehrwert</th></tr></thead><tbody>`
+      + rows.map(x => `<tr class="${ui.invDone[x.id] ? 'done' : ''}"><td><input type="checkbox" data-invdone="${esc(x.id)}"${ui.invDone[x.id] ? ' checked' : ''} aria-label="erledigt"></td><td class="rank">${x.n}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td><b>${fmt(x.k)}× ${esc(recName(x.r))}</b></td><td><span class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</span><br>→ ${outsOf(x.r).map(o => fmt(o.qty * x.k) + '× ' + nm(o.good)).join(', ')}</td><td>${fmtT(x.t)}<br><span class="rank">${fmt(x.k)} Durchg.</span></td><td>${x.r.fee ? money(x.k * x.r.fee) : '–'}</td><td>${gain(Math.round(x.add), ' Cr')}${x.ph != null ? `<br><span class="rank">${fmt(Math.round(x.ph))} Cr/Std</span>` : ''}</td></tr>`).join('')
+      + `</tbody></table></div><div class="sub">Reihenfolge: Vorprodukte zuerst. Mehrwert = Wert der Ergebnisse − Wert der Zutaten − Gebühr (Preis des ersten Stücks). Ein negativer Mehrwert bei einem Vorprodukt lohnt sich über den späteren Schritt, der es weiterverarbeitet. Häkchen merken sich, was du schon erledigt hast.</div>`;
+  } else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
   /* Material-Bilanz */
   const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
-  h += `<h2>Material-Bilanz</h2><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  h += `<details class="fold"${ui.open?.mat ? ' open' : ''} data-fold="mat"><summary><h2>Material-Bilanz</h2></summary><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div></details>`;
   /* Verkaufsliste */
-  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis 1. St\u00fcck (Cr)</th><th>\u00d8 Preis</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}${x.left > 0.5 ? `<br><span class="u">${fmt(x.left)} unverkauft (Lager voll)</span>` : ''}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.avg == null ? '\u2013' : money(x.avg)}${x.avg != null && x.p > 0 && x.avg < x.p * 0.995 ? ` <span class="rank">\u2212${fmt(Math.round((1 - x.avg / x.p) * 100))} %</span>` : ''}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">\u00d8 Preis = Durchschnitt \u00fcber die verkaufte Menge mit Mengenabschlag (Annahme, siehe \u201ePreise\u201c). Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
+  h += `<h2>Verkaufsliste</h2><div class="card"><div class="tw" style="box-shadow:none"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis 1. St\u00fcck (Cr)</th><th>\u00d8 Preis</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}${x.left > 0.5 ? `<br><span class="u">${fmt(x.left)} unverkauft (Lager voll)</span>` : ''}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.avg == null ? '\u2013' : money(x.avg)}${x.avg != null && x.p > 0 && x.avg < x.p * 0.995 ? ` <span class="rank">\u2212${fmt(Math.round((1 - x.avg / x.p) * 100))} %</span>` : ''}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">\u00d8 Preis = Durchschnitt \u00fcber die verkaufte Menge mit Mengenabschlag (Annahme, siehe \u201ePreise\u201c). Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
   return h;
 }
 
@@ -481,5 +523,11 @@ document.addEventListener('input', e => {
   if (!d || (d.inv === undefined && d.base === undefined) || t.closest('#inv-results')) return;
   if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
   else { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
-  save(); const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults();
+  save(); clearTimeout(invT); invT = setTimeout(invRefresh, 300);
 });
+let invT = 0;
+function invRefresh() { const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults(); }
+/* Regler und Optionen: Stufe wählen, Häkchen im Plan */
+function invPick(i) { const os = invOptCached(); if (os[i]) { ui.inv.lam = os[i].lam; invRefresh(); const r = document.querySelector('[data-invopt]'); if (r) r.focus(); } }
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.invopt !== undefined) invPick(+e.target.value); });
+document.addEventListener('change', e => { const d = e.target.dataset; if (d && d.invdone !== undefined) { ui.invDone[d.invdone] = e.target.checked; invRefresh(); } });

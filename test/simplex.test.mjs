@@ -59,3 +59,22 @@ test('planInv: total is the gross sales minus fees', () => {
   assert.ok(Math.abs(p.gross - sold) < 1e-6);
   assert.ok(Math.abs(p.total - (p.gross - p.fees)) < 1e-6);
 });
+
+test('planInv with a time value: infinite = sell everything, options trade time for profit', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+  app.state.inv = {Eisen: 3000, Nickel: 800, Silizium: 1200, Aluminium: 300, Kohlenstoff: 400};
+  const none = app.planInv(Infinity), max = app.planInv(0);
+  assert.equal(none.plan.length, 0);
+  assert.equal(none.time, 0);
+  assert.ok(Math.abs(none.total - none.base) < 1e-6);
+  assert.ok(max.total >= none.total);
+  const os = app.invOptions();
+  assert.ok(os.length >= 2 && os.length <= 6);
+  assert.equal(os[0].plan.length, 0);
+  for (let i = 1; i < os.length; i++) {
+    assert.ok(os[i].time > os[i - 1].time, 'more time');
+    assert.ok(os[i].total > os[i - 1].total, 'more profit');
+  }
+  assert.ok(Math.abs(os[os.length - 1].total - max.total) <= Math.max(1, max.total * 0.01));
+});

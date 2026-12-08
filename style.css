@@ -107,3 +107,23 @@ details.fold>summary h2{display:inline-block;margin:6px 0}details.fold>summary h
   .tw.tall,#p-trade .tw,#p-crs .tw{max-height:70vh}
   .fitgrid{grid-template-columns:1fr}
 }
+/* ---- Breitbild und Inventar-Planer (12/2026) ---- */
+body{max-width:min(1800px,100%)}
+@media (min-width:1400px){body{padding:0 28px 40px}.tabs{margin:0 -28px;padding-left:28px;padding-right:28px}}
+.srcgrid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.srcgrid label select{width:100%}
+details.sub-fold{margin-top:8px}details.sub-fold>summary{cursor:pointer;padding:6px 0}
+.islider{width:100%;min-height:0;padding:0;accent-color:var(--ac);height:28px;margin:6px 0 0}
+.islabels{display:flex;justify-content:space-between;font-size:.8rem;color:var(--mut);margin-bottom:8px}
+.iopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.iopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:0;border-radius:12px;background:var(--bg)!important;font-size:.85rem;line-height:1.35}
+.iopt .big{font-size:1.15rem;font-weight:700}
+.iopt.on{border:2px solid var(--ac);background:color-mix(in srgb,var(--ac) 12%,var(--card))!important;box-shadow:0 2px 12px color-mix(in srgb,var(--ac) 30%,transparent)}
+.ichart{width:100%;max-width:560px;height:auto;display:block;margin:10px auto 0}
+.ichart .ax{stroke:var(--bd)}.ichart .ln{fill:none;stroke:var(--ac);stroke-width:2}.ichart circle{fill:var(--card);stroke:var(--ac);stroke-width:2;cursor:pointer}.ichart circle.on{fill:var(--ac)}
+.ichart text{font-size:10px;fill:var(--mut)}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:2px}
+.kpi>span{font-size:.8rem;color:var(--mut)}.kpi b{font-size:1.15rem}.kpi.main{border:2px solid var(--ac)}.kpi.main b{font-size:1.35rem}
+table.plan td{white-space:normal;vertical-align:top}table.plan td:nth-child(5){min-width:260px}
+table.plan tr.done td{opacity:.45}table.plan tr.done td:first-child{opacity:1}
+table.plan input[type=checkbox]{min-height:0;width:20px;height:20px}
