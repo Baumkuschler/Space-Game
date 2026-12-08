@@ -64,13 +64,64 @@ details.card summary{cursor:pointer;min-height:32px}
 .gsr:hover,.gsr:focus{background:color-mix(in srgb,var(--ac) 12%,transparent)}
 th,td{padding:8px}h2{border-left:4px solid var(--ac);padding-left:8px}
 .tab{min-height:40px;padding:0 14px;font-size:.95rem}
+
+/* ---- Feinschliff 12/2026: Tiefe, Lesbarkeit, Handy ---- */
+:root{--sh:0 1px 2px rgba(20,24,43,.06),0 4px 14px rgba(20,24,43,.05);--rad:14px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sh:0 1px 0 rgba(255,255,255,.03) inset,0 6px 18px rgba(0,0,0,.35)}}
+:root[data-theme="dark"]{--sh:0 1px 0 rgba(255,255,255,.03) inset,0 6px 18px rgba(0,0,0,.35)}
+body{background:radial-gradient(1200px 400px at 50% -200px,color-mix(in srgb,var(--ac) 14%,transparent),transparent) no-repeat,var(--bg)}
+td{font-variant-numeric:tabular-nums}
+.card,.tw{box-shadow:var(--sh);border-radius:var(--rad)}
+.hint{background:color-mix(in srgb,var(--card) 60%,transparent)}.hint .row{margin-top:10px}
+h1{display:flex;align-items:center;gap:8px;font-size:1.35rem;letter-spacing:-.01em}
+.logo{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--ac),#9b5de5);font-size:1.1rem}
+button.icon{min-height:36px;width:36px;padding:0;border-radius:50%;background:var(--card);cursor:pointer;font-size:1rem;margin-left:4px}
+.status{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px;font-size:.8rem}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:var(--mut)}
+.pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--bd))}
+.pill.warn{background:var(--warn);color:var(--tx);border-color:transparent}
+.tabs{padding:8px 0;margin:0 -12px;padding-left:12px;padding-right:12px;scrollbar-width:none;border-bottom:1px solid color-mix(in srgb,var(--bd) 60%,transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{transition:border-color .15s}@media (hover:hover){.tab:hover{border-color:var(--ac)}}
+.tab.on{box-shadow:0 2px 10px color-mix(in srgb,var(--ac) 40%,transparent)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input:focus,select:focus,textarea:focus{border-color:var(--ac);outline:2px solid color-mix(in srgb,var(--ac) 35%,transparent);outline-offset:0}
+button{cursor:pointer}button:not(.b):not(.d):not(.lnk):not(.tab):not(.chip):not(.gsr):not(.icon){background:var(--card)}
+button.b:hover{filter:brightness(1.08)}
+.tw.tall,#p-trade .tw,#p-crs .tw{max-height:75vh;overflow:auto}
+.tw thead th{position:sticky;top:0;background:var(--card);z-index:2;box-shadow:inset 0 -1px 0 var(--bd)}
+#p-prices thead th:first-child{z-index:3}
+th.sorted{color:var(--ac)}th:hover{color:var(--tx)}
+tbody tr:last-child td{border-bottom:0}
+.more{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+.pfilt select{min-width:170px}
+table.prices{min-width:0}.prices .pc{min-width:0}.prices .pc label{justify-content:space-between}.prices .pc input{width:96px;min-height:36px;padding:4px 8px}.prices td{padding:6px 8px}.prices .pc{gap:4px;padding:2px 4px}.prices .pc label{font-size:.85rem;color:var(--mut)}.prices td:first-child{white-space:normal;min-width:130px}
+details.fold{margin-top:14px}details.fold>summary{list-style:none;cursor:pointer}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h2{display:inline-block;margin:6px 0}details.fold>summary h2::after{content:" ▸";color:var(--mut)}details.fold[open]>summary h2::after{content:" ▾"}
+.btnlike{display:inline-flex!important;flex-direction:row!important;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)!important;font-size:1rem!important;cursor:pointer}
+#toast{left:50%;right:auto;transform:translateX(-50%);max-width:min(520px,calc(100% - 24px));box-shadow:0 8px 30px rgba(0,0,0,.25)}
+@media (max-width:640px){
+  body{padding:0 10px 40px}
+  h1{font-size:1.15rem;margin-top:10px}.logo{width:30px;height:30px}
+  .top .sub{display:none}.gs{flex:1 1 100%;min-width:0;margin-bottom:4px}
+  .tabs{margin:0 -10px;padding-left:10px;padding-right:10px}
+  .tab{min-height:38px;padding:0 12px;font-size:.9rem}
+  .card{padding:10px}
+  .card>.row>label:not(.chk):not(.btnlike){flex:1 1 calc(50% - 8px);min-width:0}
+  .card>.row>label:not(.chk) select,.card>.row>label:not(.chk) input{width:100%}
+  .pfilt select{flex:1 1 100%}
+  table.prices .pc input{width:76px}.prices td:first-child{min-width:0;max-width:118px;font-size:.9rem}
+  .tw.tall,#p-trade .tw,#p-crs .tw{max-height:70vh}
+  .fitgrid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
-<div class="top"><div><h1>🚀 Space Game – All-in-One-Rechner</h1>
-<div class="sub">Handel, Herstellung, Inventar und Schiffs-Fitting für space-game.gg (0.6.1-alpha). Daten aus dem inoffiziellen Fan-Wiki; Preise trägst du ein. Alles ist editierbar.</div></div>
-<div class="gs"><input id="gq" type="search" autocomplete="off" placeholder="🔎 Ware, Modul, Schiff … (Strg+K)" aria-label="Schnellsuche"><div id="gqr" hidden></div></div></div>
-<div class="tabs" id="tabs"></div>
+<header class="top"><div class="ttl"><h1><span class="logo" aria-hidden="true">🚀</span> Space Game Rechner <button class="icon" data-act="theme" title="Hell / Dunkel / wie System" aria-label="Darstellung wechseln">🌓</button></h1>
+<div class="sub">Handel, Herstellung, Inventar und Schiffs-Fitting für space-game.gg (0.6.1-alpha). Daten aus dem inoffiziellen Fan-Wiki, Preise trägst du ein.</div>
+<div id="status" class="status"></div></div>
+<div class="gs"><input id="gq" type="search" autocomplete="off" placeholder="🔎 Ware, Modul, Schiff … (Strg+K)" aria-label="Schnellsuche"><div id="gqr" hidden></div></div></header>
+<nav class="tabs" id="tabs" aria-label="Bereiche"></nav>
 <div id="p-trade" class="panel"></div>
 <div id="p-ship" class="panel"></div>
 <div id="p-make" class="panel"></div>
@@ -283,7 +334,7 @@ function parseData() {
   return {goods, recipes};
 }
 let state = defaults();
-const ui = {tab:(() => { try { return localStorage.getItem('sg_tab') || 'trade'; } catch (e) { return 'trade'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"perHour",d:-1}}, f:{sys:"",st:"",min:0}, hst:"*", confirmReset:false, json:""};
+const ui = {tab:(() => { try { return localStorage.getItem('sg_tab') || 'trade'; } catch (e) { return 'trade'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"perHour",d:-1}}, f:{sys:"",st:"",min:0,pos:true,q:""}, hst:"*", confirmReset:false, json:"", more:{}, lim:{trade:100, crs:100}, pf:{cat:"", own:false}, plim:40};
 
 /* ---- Speicher ---- */
 function save() { save.v = (save.v || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
@@ -382,7 +433,7 @@ function travel(a, b) { const t = state.settings.travel; const v = t[a + "|" + b
 const gain = (v, suf = "", unk = "unbekannt") => v == null ? `<span class="u">${unk}</span>` : `<span class="${v > 0 ? "g" : v < 0 ? "r" : ""}">${fmt(v)}${suf}</span>`;
 function age(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
-  return m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tg`;
+  return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tg`;
 }
 const opts = (list, sel, lab = x => x.name, val = x => x.id) => list.map(x => `<option value="${esc(val(x))}"${val(x) === sel ? " selected" : ""}>${esc(lab(x))}</option>`).join("");
 function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 3500); }
@@ -395,8 +446,11 @@ function tbl(cols, rows, key) {
     if (a == null && b == null) return 0; if (a == null) return 1; if (b == null) return -1;
     return (a < b ? -1 : a > b ? 1 : 0) * s.d;
   });
-  return `<div class="tw"><table><thead><tr>${cols.map(x => `<th data-sort="${key}:${x.k}">${x.l}${x.k === s.k ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${rs.map(r => `<tr>${cols.map(x => `<td>${x.f(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const lim = ui.more[key] ? Infinity : (ui.lim[key] || Infinity), shown = rs.slice(0, lim);
+  return `<div class="tw"><table><thead><tr>${cols.map(x => `<th data-sort="${key}:${x.k}" title="Klicken zum Sortieren"${x.k === s.k ? ' class="sorted"' : ''}>${x.l}${x.k === s.k ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${shown.map(r => `<tr>${cols.map(x => `<td>${x.f(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+    + (rs.length > shown.length ? `<div class="more"><span class="rank">${fmt(shown.length)} von ${fmt(rs.length)} Zeilen</span><button data-act="more" data-key="${key}">Alle ${fmt(rs.length)} anzeigen</button></div>` : '');
 }
+const ownCount = () => Object.values(state.prices).filter(p => num(p.buy) || num(p.sell)).length;
 const HINT = `<div class="hint">Trage zuerst Preise ein: Tab „Preise“, je Ware und Station Kauf- und Verkaufspreis (mindestens zwei Stationen für den Handel).</div>`;
 
 /* ---- Referenzpreise (Wiki-Grundpreis, Markt tau Ceti), Schiffe, Prüfungen, Tastatur ---- */
@@ -492,8 +546,20 @@ function sanitizeUi() {
 document.addEventListener('input', e => {
   if (e.target.dataset.q === undefined) return;
   ui.q = e.target.value.toLowerCase();
-  document.querySelectorAll('#p-prices tr[data-gn]').forEach(tr => { tr.hidden = !!ui.q && !tr.dataset.gn.includes(ui.q); });
+  const pb = priceBody(), b = document.getElementById('pbody'), m = document.getElementById('pmore');
+  if (b) b.innerHTML = pb.html; if (m) m.innerHTML = pb.more;
 });
+/* Live-Suche in Handel und Cr/s: kurz nach dem Tippen neu rechnen, Fokus und Cursor bleiben */
+document.addEventListener('input', e => {
+  const t = e.target, sel = t.dataset.f === 'q' ? '[data-f="q"]' : t.dataset.crs === 'q' ? '[data-crs="q"]' : null;
+  if (!sel) return;
+  clearTimeout(liveT); liveT = setTimeout(() => {
+    if (t.dataset.f) ui.f.q = t.value; else ui.crs.q = t.value;
+    const pos = t.selectionStart; render();
+    const n = document.querySelector('.panel.on ' + sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} }
+  }, 250);
+});
+let liveT = 0;
 /* Enter springt zum nächsten Preisfeld, „/“ öffnet die Suche */
 document.addEventListener('keydown', e => {
   const t = e.target;
@@ -525,7 +591,8 @@ function tradeRows() {
 }
 function renderTrade() {
   const f = ui.f;
-  let rows = tradeRows().filter(r => (!f.sys || r.a.system === f.sys || r.b.system === f.sys) && (!f.st || r.a.id === f.st || r.b.id === f.st) && (!f.min || (r.pct != null && r.pct >= f.min)));
+  const all = tradeRows(), q = (f.q || '').toLowerCase();
+  let rows = all.filter(r => (!f.sys || r.a.system === f.sys || r.b.system === f.sys) && (!f.st || r.a.id === f.st || r.b.id === f.st) && (!f.min || (r.pct != null && r.pct >= f.min)) && (!f.pos || r.load > 0) && (!q || r.g.name.toLowerCase().includes(q)));
   const systems = [...new Set(state.stations.map(s => s.system))];
   const cols = [
     {k:"g", l:"Ware", v:r => r.g.name, f:r => esc(r.g.name) + (r.old ? ' <span class="u" title="Preis älter als 24 Std">⏱</span>' : '')},
@@ -542,9 +609,16 @@ function renderTrade() {
   return `<div class="card"><div class="row">
     <label>Sternsystem<select data-f="sys"><option value="">Alle</option>${opts(systems.map(x => ({n:x})), f.sys, x => x.n, x => x.n)}</select></label>
     <label>Station<select data-f="st"><option value="">Alle</option>${opts(state.stations, f.st)}</select></label>
+    <label>Ware<input data-f="q" type="search" value="${esc(f.q || '')}" placeholder="z. B. Eisen"></label>
     <label>Mindestmarge (%)<input data-f="min" inputmode="decimal" value="${f.min ? String(f.min).replace(".", ",") : ""}" placeholder="0"></label>
-    <label>Frachtraum (m³)<input data-set="cargo" inputmode="decimal" value="${state.settings.cargo}"></label><label>Schiff<select data-ship><option value="">Preset…</option>${fitCargoOpt()}${SHIPS.map(([n, c]) => `<option value="${c}">${n} (${c} m³)</option>`).join('')}</select></label><label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-round${state.settings.round ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Rückfahrt einrechnen</label>
-  </div></div>` + (rows.length ? tbl(cols, rows, "trade") : HINT);
+    <label>Frachtraum (m³)<input data-set="cargo" inputmode="decimal" value="${state.settings.cargo}"></label><label>Schiff<select data-ship><option value="">Preset…</option>${fitCargoOpt()}${SHIPS.map(([n, c]) => `<option value="${c}">${n} (${c} m³)</option>`).join('')}</select></label><label class="chk"><input type="checkbox" data-round${state.settings.round ? ' checked' : ''}>Rückfahrt einrechnen</label>
+    <label class="chk"><input type="checkbox" data-f="pos"${f.pos ? ' checked' : ''}>Nur Routen mit Gewinn</label>
+  </div><div class="sub">${fmt(rows.length)} von ${fmt(all.length)} Routen. Gewinn/Ladung rechnet mit deinem Frachtraum und dem Preisabfall beim Verkauf.</div></div>` + (rows.length ? tbl(cols, rows, "trade") : tradeEmpty(all, f));
+}
+function tradeEmpty(all, f) {
+  if (!all.length) return HINT;
+  if (f.pos && !all.some(r => r.load > 0)) return `<div class="hint"><b>Noch keine Route mit Gewinn.</b> ${ownCount() ? 'Mit deinen Preisen' : 'Ohne eigene Preise rechnet der Rechner mit Schätzwerten (Kauf = Wiki-Grundpreis, Verkauf ≈ ' + fmt(sellPct().pct) + ' % davon); so'} lohnt sich keine Strecke. Trage echte Kauf- und Verkaufspreise von mindestens zwei Stationen ein.<div class="row"><button class="b" data-tab="prices">Zu den Preisen</button><button data-act="showAll">Trotzdem alle Routen zeigen</button></div></div>`;
+  return `<div class="hint">Keine Treffer für diese Filter.</div>`;
 }
 
 /* ---- Profit- und Entscheidungsanalyse je Zielprodukt (alles je 1 Stück, Mengen anteilig) ---- */
@@ -1373,8 +1447,8 @@ function renderCrs() {
     ${tierBar()}${ySel()}<label>Modus<select data-crs="mode"><option value="buy"${c.mode === 'buy' ? ' selected' : ''}>Zukauf-Produktion</option><option value="own"${c.mode === 'own' ? ' selected' : ''}>Eigenproduktion (Zutaten 0 Cr)</option></select></label>
     <label>Preisbasis<select data-crs="st"><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, c.st)}</select></label>
     <label>Ort<select data-crs="where">${wh.map(([v, l]) => `<option value="${v}"${c.where === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label>Suche<input data-crs="q" value="${esc(c.q)}" placeholder="Produkt…"></label>
-    <label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-crs="full"${c.full ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Nur vollständig bepreiste</label></div>
+    <label>Suche<input data-crs="q" type="search" value="${esc(c.q)}" placeholder="Produkt…"></label>
+    <label class="chk"><input type="checkbox" data-crs="full"${c.full ? ' checked' : ''}>Nur vollständig bepreiste</label></div>
     <div class="sub">Cr/s = (Erlös − Zutaten − Gebühr) ÷ Dauer je Durchgang. „Beste Preise“ nimmt den günstigsten Einkauf und den höchsten Verkauf über alle Stationen. Zwischenprodukte werden zum Marktpreis angesetzt, nicht weiter aufgelöst.</div></div>` + crsDetail(rows.find(x => x.r.id === ui.crsSel)) + (rows.length ? tbl(cols, rows, 'crs') : `<div class="hint">Keine Treffer. Prüfe die Filter oder trage Preise ein (Tab „Preise“).</div>`);
 }
 /* ---- Produktionsverlauf zum angeklickten Rezept ---- */
@@ -1437,30 +1511,47 @@ function calib() {
   state.depth = state.depth || {}; state.depth[g] = isFinite(D) ? Math.round(D) : 1e12;
   save(); render(); toast(`${G(g)?.name || g}: Lager voll nach etwa ${isFinite(D) ? fmt(Math.round(D)) : '∞'} Stück.`);
 }
+function priceGoods() {
+  const f = ui.pf, has = g => state.stations.some(s => { const p = state.prices[g.id + '|' + s.id]; return p && (num(p.buy) || num(p.sell)); });
+  return state.goods.filter(g => (!f.cat || g.cat === f.cat) && (!f.own || has(g)) && (!ui.q || g.name.toLowerCase().includes(ui.q)));
+}
+function priceBody() {
+  const list = priceGoods(), shown = list.slice(0, ui.plim);
+  return {list, html: priceRows(shown), more: list.length > shown.length ? `<div class="more"><span class="rank">${fmt(shown.length)} von ${fmt(list.length)} Waren</span><button data-act="pmore">Alle ${fmt(list.length)} anzeigen</button></div>` : ''};
+}
 function renderPrices() {
-  const head = state.stations.map(s => `<th>${esc(s.name)}<br><span class="rank">${esc(s.system)}</span></th>`).join("");
-  const body = state.goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"${!ui.q || g.name.toLowerCase().includes(ui.q) ? '' : ' hidden'}><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³${volGuess(g) ? ' (geschätzt)' : ''} · ${esc(g.cat)}</span></td>${state.stations.map(s => {
+  const head = state.stations.map(s => `<th>${esc(s.name)}${s.system !== s.name ? `<br><span class="rank">${esc(s.system)}</span>` : ''}</th>`).join(""), pb = priceBody();
+  const filt = `<div class="row pfilt"><input id="q" data-q type="search" placeholder="🔎 Ware suchen ( / )" value="${esc(ui.q || '')}" style="flex:1;min-width:200px" aria-label="Ware suchen">
+    <select data-pf="cat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${CATS.map(c => `<option${ui.pf.cat === c ? ' selected' : ''}>${c}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" data-pf="own"${ui.pf.own ? ' checked' : ''}>Nur mit eigenen Preisen</label></div>`;
+  return ocrPanel() + filt + `<div class="sub">Kauf = was du zahlst, Verkauf = was du bekommst. Graue Werte sind Schätzungen (Ø Wiki-Grundpreis, ≈ geschätzter Verkauf). Einträge älter als 24 Std sind gelb. Enter springt zum nächsten Feld.</div>
+  ${state.goods.length && state.stations.length ? `<div class="tw tall"><table class="prices"><thead><tr><th>Ware</th>${head}</tr></thead><tbody id="pbody">${pb.html}</tbody></table></div><div id="pmore">${pb.more}</div>` : HINT}`
+  + pricesRest();
+}
+function priceRows(goods) {
+  return goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³${volGuess(g) ? ' (geschätzt)' : ''} · ${esc(g.cat)}</span></td>${state.stations.map(s => {
     const p = state.prices[g.id + "|" + s.id], k = g.id + "|" + s.id;
     const old = p && Date.now() - p.ts > 864e5;
     const v = x => p && num(p[x]) ? String(p[x]).replace(".", ",") : "";
     return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${refTxt(g.id)}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${sellEst(g.id) ? '≈ ' + fmt(sellEst(g.id)) : ''}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Schätzung" : "–"}</small></div></td>`;
-  }).join("")}</tr>`).join("");
+  }).join("")}</tr>`).join("") || `<tr><td colspan="${state.stations.length + 1}" class="u">Keine Ware passt zu den Filtern.</td></tr>`;
+}
+function pricesRest() {
   const pairs = [];
   state.stations.forEach((a, i) => state.stations.slice(i + 1).forEach(b => pairs.push([a, b])));
-  return ocrPanel() + `<div class="row"><input id="q" data-q type="search" placeholder="Ware suchen ( / )" value="${esc(ui.q || '')}" style="flex:1;min-width:200px"></div><div class="sub">Kauf = was du zahlst, Verkauf = was du bekommst. Werte älter als 24 Std sind gelb markiert.</div>
-  ${state.goods.length && state.stations.length ? `<div class="tw"><table><thead><tr><th>Ware</th>${head}</tr></thead><tbody>${body}</tbody></table></div>` : HINT}
+  return `
   <h2>Einstellungen</h2><div class="card"><div class="row"><label>Frachtraum (m³)<input inputmode="decimal" data-set="cargo" value="${state.settings.cargo}"></label></div>
   <div class="sub">Reisezeit in Minuten (einfache Strecke, optional):</div><div class="row">${pairs.map(([a, b]) => `<label>${esc(a.name)} ↔ ${esc(b.name)}<input inputmode="decimal" data-set="t:${a.id}|${b.id}" value="${state.settings.travel[a.id + "|" + b.id] ?? ""}"></label>`).join("") || `<span class="u">Mindestens zwei Stationen nötig.</span>`}</div></div>
   ${sellCard()}
-  <h2>Hinzufügen</h2>
+  <details class="fold"${ui.open?.add ? ' open' : ''} data-fold="add"><summary><h2>Eigene Ware, Station oder Rezept hinzufügen</h2></summary>
   <div class="card"><b>Ware</b><div class="row"><label>Name<input id="ng-name"></label><label>Volumen (m³)<input id="ng-vol" inputmode="decimal" value="1"></label><label>Kategorie<select id="ng-cat">${CATS.map(c => `<option>${c}</option>`).join("")}</select></label><button class="b" data-act="addGood">Hinzufügen</button></div></div>
   <div class="card"><b>Station</b><div class="row"><label>Name<input id="ns-name"></label><label>Sternsystem<input id="ns-sys" list="sysl"></label><button class="b" data-act="addStation">Hinzufügen</button></div></div>
   <div class="card"><b>Rezept</b><div class="row"><label>Ergebnisware<select id="nr-out">${opts(state.goods, "")}</select></label><label>Ausbeute/Durchgang<input id="nr-yield" inputmode="decimal" value="1"></label><label>Ort<select id="nr-where"><option>Fabrik</option><option>Labor</option><option>Raffinerie</option><option>Schmelze an Bord</option><option>Raffinerie/Bordschmelze</option></select></label><label>Dauer (s)<input id="nr-secs" inputmode="decimal" value="120"></label><label>Gebühr (Cr)<input id="nr-fee" inputmode="decimal" value="0"></label></div>
-  <label class="row" style="flex-direction:column;align-items:stretch;font-size:.8rem;color:var(--mut)">Zutaten, eine pro Zeile: „Name; Menge“<textarea id="nr-ing" style="min-height:80px" placeholder="Silizium; 2&#10;Eisen; 1"></textarea></label><button class="b" data-act="addRecipe">Rezept hinzufügen</button></div>
-  <h2>Verwalten</h2><div class="card">
+  <label class="row" style="flex-direction:column;align-items:stretch;font-size:.8rem;color:var(--mut)">Zutaten, eine pro Zeile: „Name; Menge“<textarea id="nr-ing" style="min-height:80px" placeholder="Silizium; 2&#10;Eisen; 1"></textarea></label><button class="b" data-act="addRecipe">Rezept hinzufügen</button></div></details>
+  <details class="fold"${ui.open?.man ? ' open' : ''} data-fold="man"><summary><h2>Waren, Stationen und Rezepte verwalten</h2></summary><div class="card">
   ${state.goods.map(g => `<div class="row"><input data-edit="good|${g.id}|name" value="${esc(g.name)}"><input data-edit="good|${g.id}|vol" inputmode="decimal" value="${String(g.vol).replace(".", ",")}" style="width:80px"><select data-edit="good|${g.id}|cat">${CATS.map(c => `<option${c === g.cat ? " selected" : ""}>${c}</option>`).join("")}</select><button class="d" data-act="del" data-kind="good" data-id="${g.id}">Löschen</button></div>`).join("")}
   <hr>${state.stations.map(s => `<div class="row"><input data-edit="st|${s.id}|name" value="${esc(s.name)}"><input data-edit="st|${s.id}|system" list="sysl" value="${esc(s.system)}"><button class="d" data-act="del" data-kind="st" data-id="${s.id}">Löschen</button></div>`).join("")}
-  <hr>${state.recipes.map(r => `<div class="row"><span>${esc(r.label || G(r.out)?.name || "?")} ← ${r.ing.map(i => fmt(i.qty) + "× " + esc(G(i.good)?.name ?? "?")).join(", ")} · ${esc(r.where)} · ${r.secs} s · Ausbeute ${fmt(r.yield)}</span><select data-rtier="${r.id}"><option value="">Stufe auto (${tierOf(r)})</option><option value="1"${r.tier === 1 ? ' selected' : ''}>Stufe I</option><option value="2"${r.tier === 2 ? ' selected' : ''}>Stufe II</option></select><button class="d" data-act="del" data-kind="rec" data-id="${r.id}">Löschen</button></div>`).join("") || `<span class="u">Keine Rezepte.</span>`}</div>`;
+  <hr>${state.recipes.map(r => `<div class="row"><span>${esc(r.label || G(r.out)?.name || "?")} ← ${r.ing.map(i => fmt(i.qty) + "× " + esc(G(i.good)?.name ?? "?")).join(", ")} · ${esc(r.where)} · ${r.secs} s · Ausbeute ${fmt(r.yield)}</span><select data-rtier="${r.id}"><option value="">Stufe auto (${tierOf(r)})</option><option value="1"${r.tier === 1 ? ' selected' : ''}>Stufe I</option><option value="2"${r.tier === 2 ? ' selected' : ''}>Stufe II</option></select><button class="d" data-act="del" data-kind="rec" data-id="${r.id}">Löschen</button></div>`).join("") || `<span class="u">Keine Rezepte.</span>`}</div></details>`;
 }
 
 /* ---- Empfehlung ---- */
@@ -1469,7 +1560,7 @@ function renderRec() {
   const recs = recRows().filter(x => x.profit != null && x.profit > 0).sort((a, b) => (b.perHour ?? -1) - (a.perHour ?? -1) || b.profit - a.profit).slice(0, 5);
   const sm = smeltRows().filter(x => x.net != null && x.net > 0).sort((a, b) => (b.perHour ?? -1) - (a.perHour ?? -1)).slice(0, 5);
   if (!trades.length && !recs.length && !sm.length) return HINT;
-  return `<div class="row">${tierBar()}</div><h2>Top 5 Handelsrouten</h2><div class="cards">${trades.map((r, i) => `<div class="card"><div class="rank">#${i + 1}</div>Kaufe ${esc(r.g.name)} in ${esc(r.a.name)} für ${money(r.bu)}, verkaufe in ${esc(r.b.name)} für ${money(r.se)}, Gewinn pro Ladung <span class="g">${money(r.load)}</span> (${r.units} Stück).</div>`).join("") || `<div class="hint">Keine profitable Route.</div>`}</div>
+  return `<div class="card"><div class="row">${tierBar()}</div>${ownCount() ? '' : '<div class="sub">Noch keine eigenen Preise: die Empfehlungen beruhen auf Wiki-Schätzungen. Für verlässliche Zahlen trage Preise im Tab „Preise“ ein.</div>'}</div><h2>Top 5 Handelsrouten</h2><div class="cards">${trades.map((r, i) => `<div class="card"><div class="rank">#${i + 1}</div>Kaufe ${esc(r.g.name)} in ${esc(r.a.name)} für ${money(r.bu)}, verkaufe in ${esc(r.b.name)} für ${money(r.se)}, Gewinn pro Ladung <span class="g">${money(r.load)}</span> (${r.units} Stück).</div>`).join("") || `<div class="hint">Keine Route mit Gewinn. Handel braucht echte Kauf- und Verkaufspreise von mindestens zwei Stationen. <button class="lnk" data-tab="prices">Preise eintragen</button></div>`}</div>
   <h2>Top 5 Herstellungsrezepte</h2><div class="cards">${recs.map((x, i) => `<div class="card"><div class="rank">#${i + 1}</div>Stelle ${esc(x.g.name)} (${esc(x.r.where)}) für ${money(x.cost)} her und verkaufe für ${money(x.sell)}: Gewinn pro Stück <span class="g">${money(x.profit)}</span>${x.perHour != null ? `, pro Stunde <span class="g">${money(x.perHour)}</span>` : ""}.</div>`).join("") || `<div class="hint">Kein profitables Rezept.</div>`}</div><h2>Top 5 Schmelzrezepte</h2><div class="cards">${sm.map((x, i) => `<div class="card"><div class="rank">#${i + 1}</div>${esc(x.r.label)}: Produkte im Wert von ${money(x.outVal)}, Gebühr ${money(x.r.fee || 0)}, Netto pro Durchgang <span class="g">${money(x.net)}</span>${x.perHour != null ? ` (${money(x.perHour)}/Std)` : ''}${x.gainVsSale != null ? `; gegenüber dem direkten Erzverkauf ${x.gainVsSale >= 0 ? '+' : '−'}${money(Math.abs(x.gainVsSale))}` : ''}.</div>`).join("") || `<div class="hint">Kein profitables Schmelzrezept (Preise eintragen, Erz ggf. auf „selbst abbauen“).</div>`}</div>`;
 }
 
@@ -2011,7 +2102,10 @@ document.addEventListener('click', e => { if (!e.target.closest('.gs')) { const 
 
 /* ---- Daten ---- */
 function renderData() {
-  return `<div class="card"><div class="row"><button class="b" data-act="export">Export als JSON</button><button class="b" data-act="copy">Kopieren</button><button class="b" data-act="import">Import aus JSON</button><button class="d" data-act="reset">Zurücksetzen</button></div>
+  const kb = Math.round(JSON.stringify(state).length / 1024);
+  return `<h2>Sicherung</h2><div class="card"><div class="sub" style="margin-top:0">Alles wird nur in diesem Browser gespeichert (${fmt(kb)} KB, ${fmt(ownCount())} eigene Preise). Lade ab und zu eine Sicherung herunter, z. B. bevor du den Browser-Verlauf löschst oder das Gerät wechselst.</div>
+  <div class="row"><button class="b" data-act="download">⬇️ Sicherung herunterladen</button><label class="btnlike">⬆️ Sicherung laden<input type="file" accept=".json,application/json" data-restore hidden></label></div></div>
+  <h2>Als Text austauschen</h2><div class="card"><div class="row"><button class="b" data-act="export">Export als JSON</button><button data-act="copy">Kopieren</button><button data-act="import">Import aus JSON</button><button class="d" data-act="reset">Zurücksetzen</button></div>
   ${ui.confirmReset ? `<div class="card" style="border-color:var(--bad)">Wirklich alle Daten auf die Beispieldaten zurücksetzen?<div class="row"><button class="d" data-act="reset-yes">Ja, zurücksetzen</button><button class="b" data-act="reset-no">Abbrechen</button></div></div>` : ""}
   <div class="sub">Export: JSON erscheint unten zum Kopieren. Import: JSON unten einfügen und „Import“ drücken.</div>
   <textarea id="json" spellcheck="false">${esc(ui.json)}</textarea></div>
@@ -2026,12 +2120,33 @@ function renderData() {
 const R = {trade:renderTrade, ship:renderShip, make:renderMake, crs:renderCrs, inv:renderInv, prices:renderPrices, rec:renderRec, data:renderData};
 function render(skip) {
   sanitizeUi(); recCache = null;
-  document.getElementById("tabs").innerHTML = TABS.map(([k, l]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`).join("");
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = TABS.map(([k, l]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${l}</button>`).join("");
+  /* nur der sichtbare Tab wird aufgebaut, die anderen beim Wechsel */
   for (const [k] of TABS) {
-    const p = document.getElementById("p-" + k);
-    p.className = "panel" + (ui.tab === k ? " on" : "");
-    if (k !== skip) p.innerHTML = R[k]();
+    const p = document.getElementById("p-" + k), on = ui.tab === k;
+    p.className = "panel" + (on ? " on" : "");
+    if (!on) p.innerHTML = ""; else if (k !== skip) p.innerHTML = R[k]();
   }
+  const st = document.getElementById('status'); if (st) st.innerHTML = statusLine();
+  const cur = tabs.querySelector('.tab.on'); if (cur && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2;
+}
+/* Kopfzeile: wie viele Preise sind echt eingetragen, wie viele geschätzt */
+function statusLine() {
+  const n = ownCount(), tot = state.goods.length * state.stations.length, sp = sellPct();
+  const newest = Math.max(0, ...Object.values(state.prices).map(p => p.ts || 0));
+  return n ? `<span class="pill ok">💾 ${fmt(n)} eigene Preise</span><span class="pill">zuletzt ${age(newest)}</span><span class="pill" title="Ohne eigenen Eintrag: Verkauf = ${fmt(sp.pct)} % vom Wiki-Grundpreis (${sp.src})">${fmt(tot - n)} geschätzt</span>`
+    : `<span class="pill warn" title="Ohne eigene Preise rechnet der Rechner mit Wiki-Grundpreisen und ${fmt(sp.pct)} % davon als Verkauf">⚠ Nur Schätzwerte, noch keine eigenen Preise</span> <button class="lnk" data-tab="prices">Preise eintragen</button>`;
+}
+function setTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('sg_theme', t); } catch (e) {}
+}
+function download() {
+  const a = document.createElement('a'), d = new Date();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'}));
+  a.download = `space-game-rechner-${d.toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast('Sicherung heruntergeladen.');
 }
 
 /* ---- Ereignisse ---- */
@@ -2050,6 +2165,11 @@ document.addEventListener("click", e => {
   if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
+  if (a === 'more') { ui.more[t.dataset.key] = true; render(); return; }
+  if (a === 'showAll') { ui.f.pos = false; render(); return; }
+  if (a === 'pmore') { ui.plim = Infinity; render(); return; }
+  if (a === 'theme') { const order = ['auto', 'dark', 'light'], cur = document.documentElement.dataset.theme || 'auto', nx = order[(order.indexOf(cur) + 1) % 3]; setTheme(nx); toast('Darstellung: ' + {auto:'wie System', dark:'dunkel', light:'hell'}[nx]); return; }
+  if (a === 'download') { download(); return; }
   if (a === 'calib') { calib(); return; }
   if (a === 'calDel') { delete state.depth[t.dataset.id]; save(); render(); return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
@@ -2116,8 +2236,14 @@ document.addEventListener("click", e => {
   save(); render();
 });
 
+document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 document.addEventListener("change", e => {
   const t = e.target, d = t.dataset;
+  if (d.restore !== undefined) {
+    const f = t.files && t.files[0]; if (!f) return;
+    f.text().then(txt => { ui.json = txt; ui.tab = 'data'; render(); document.querySelector('[data-act="import"]').click(); }, () => toast("Datei nicht lesbar."));
+    return;
+  }
   if (d.mkfile !== undefined) {
     const f = t.files && t.files[0]; if (!f) return;
     f.text().then(txt => { applyMarketData(parseMarketData(JSON.parse(txt)), f.name); render(); }, () => toast("Datei nicht lesbar."))
@@ -2130,6 +2256,7 @@ document.addEventListener("change", e => {
   if (d.crs !== undefined) { ui.crs[d.crs] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; render(); return; }
+  if (d.pf !== undefined) { ui.pf[d.pf] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }
   if (d.price) {
     const [g, s, f] = d.price.split("|"), k = g + "|" + s, p = state.prices[k] || {};
@@ -2139,7 +2266,7 @@ document.addEventListener("change", e => {
     const c = t.closest(".pc"); c.classList.remove("old"); c.querySelector("small").textContent = "gerade eben";
     save(); render("prices"); return;
   }
-  if (d.f) ui.f[d.f] = d.f === "min" ? (parseNum(t.value) || 0) : t.value;
+  if (d.f) { ui.f[d.f] = d.f === "min" ? (parseNum(t.value) || 0) : t.type === 'checkbox' ? t.checked : t.value; ui.more.trade = false; }
   else if (d.hst !== undefined) ui.hst = t.value;
   else if (d.target !== undefined) ui.target = t.value;
   else if (d.ship !== undefined) { const v = +t.value; if (v > 0) state.settings.cargo = v; }
@@ -2162,6 +2289,7 @@ document.addEventListener("change", e => {
 
 /* ---- Start ---- */
 (async function init() {
+  try { const t = localStorage.getItem('sg_theme'); if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch (e) {}
   const s = loadSaved();
   if (s && Array.isArray(s.goods) && Array.isArray(s.stations)) {
     state = sanitize(s.dataVer === DATA_VER ? Object.assign(defaults(), s) : migrate(s));
