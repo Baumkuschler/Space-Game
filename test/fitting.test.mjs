@@ -167,3 +167,38 @@ test('mining fits never black out before the hold is full', () => {
   }
   assert.equal(app.optimize(H('GX3'), 'bergbau', {}).ok, false);   // GX3 hat keine High-Slots
 });
+
+test('dynamo scales with throttle, solar uses the in-game value when given', () => {
+  const h = H('Armadillo');
+  const f = fit(h, {hi: ['Bergbaulaser II', 'Bergbaulaser II', null], mid: ['Solarzelle I', 'Solarzelle I', null], lo: ['Batterie II', null], harness: 'Kabelbaum L II'});
+  const a = app.fitStats(h, f, {au: 1, thr: 0.5});
+  close(a.dynamo, 60);
+  close(a.netT, 60 + 240 - (12 + 280));
+  const b = app.fitStats(h, f, {au: 1, solarKw: 95});
+  close(b.solar, 190);
+  close(app.fitStats(h, f, {au: 2}).solar, 60);
+});
+
+test('stable = everything on, standing and under thrust, with enough harness', () => {
+  const h = H('Armadillo');
+  const f = fit(h, {hi: ['Bergbaulaser II', 'Bergbaulaser II', null], mid: ['Solarzelle I', 'Solarzelle I', 'Schmelze an Bord I'], lo: ['Batterie II', null], harness: 'Kabelbaum L II', off: {hi0: true}});
+  const s = app.fitStats(h, f);
+  close(s.netAllS, 240 - (12 + 280 + 60));            // Schalter werden ignoriert
+  assert.equal(s.stable, false);
+  assert.equal(s.needSolar, Math.ceil(112 / 120));
+  f.hi = ['Bergbaulaser I', null, null]; f.mid = ['Solarzelle I', 'Solarzelle I', 'Schmelze an Bord I'];
+  const t = app.fitStats(h, f);
+  close(t.netAllS, 240 - (12 + 90 + 60));
+  assert.equal(t.stable, true);
+});
+
+test('optimizer preference "Komplett stabil" keeps every module running without deficit', () => {
+  for (const id of ['Matsushima', 'Weasel', 'Armadillo']) for (const role of ['bergbau', 'allround', 'kampf']) {
+    const h = H(id), r = app.optimize(h, role, {stable: true});
+    if (!r.ok) continue;
+    assert.equal(Object.keys(r.fit.off).length, 0, id + role);
+    assert.ok(r.stats.stable && r.stats.netAllS >= 0, id + ' ' + role);
+  }
+  const r = app.optimize(H('Armadillo'), 'bergbau', {stable: true});
+  assert.ok(r.ok && r.stats.mine > 0);
+});

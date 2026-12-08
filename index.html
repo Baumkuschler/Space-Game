@@ -1498,19 +1498,30 @@ const slotList = f => [...SLOTS.flatMap(([k]) => f[k].map((n, i) => ({k: k + i, 
 /* Verbraucher läuft? D immer, sonst Schalter „Modul läuft“ (Standard: an) */
 const isOn = (f, x) => x.m.use === 'D' || !(f.off || {})[x.k];
 /* Live-Bilanz eines Fittings. au = Sonnenabstand (Solarleistung fällt mit 1/AU², Annahme) */
+/* Umgebung für die Strombilanz: Sonnenabstand (AU), Schub (0..1) und optional der im Spiel abgelesene Solarwert je Zelle (kW) */
+const envOf = a => a && typeof a === 'object' ? a : {au: a ?? 1};
+/* Solarleistung je Solarzelle I: im Spiel abgelesen, sonst 120 kW × (1 AU ÷ Abstand)² (Abstandsgesetz, Annahme: Wiki sagt nur „weiter draußen weniger“) */
+const solarPer = env => env.solarKw > 0 ? env.solarKw : 120 / Math.max(0.05, env.au || 1) ** 2;
 function fitStats(h, f, au = 1, full = true) {
+  const env = envOf(au), thr = Math.min(1, Math.max(0, env.thr ?? 1));
   const sl = slotList(f), S = {};
   for (const x of sl) for (const [k, v] of x.m.ent) S[k] = (S[k] || 0) + v;
   const sum = k => S[k] || 0, has = k => !!S[k];
   const drive = MOD[f.drive], har = MOD[f.harness];
   const cpu = sum('cpu'), net = sum('net');
-  const solar = sum('solar') / Math.max(0.05, au) ** 2;
-  const dynamo = drive ? drive.dyn * h.dyn * (1 + sum('dynPct') / 100) : 0;
+  const solar = sum('solar') / 120 * solarPer(env);
+  /* Dynamo: Angabe gilt bei Vollschub, mit weniger Schub kommt weniger (Wiki); hier linear zum Schub (Annahme) */
+  const dynMax = drive ? drive.dyn * h.dyn * (1 + sum('dynPct') / 100) : 0, dynamo = dynMax * thr;
   const harCap = har ? har.cap * (1 + sum('harPct') / 100) : 0, loss = har ? har.loss / 100 : 0;
   const cons = sl.filter(x => x.m.kw > 0 && isOn(f, x));
   const kwT = cons.reduce((s, x) => s + x.m.kw, 0), kwS = cons.filter(x => !x.m.ab).reduce((s, x) => s + x.m.kw, 0);
   const loadT = h.base + kwT, loadS = h.base + kwS;
   const harLoad = Math.max(loadT, loadS) * (1 + loss);
+  /* Dauerbetrieb: alle Verbraucher an (Nachbrenner nur unter Schub). Stabil = Bilanz im Stand und unter Schub ≥ 0 und Kabelbaum reicht */
+  const allKw = sl.filter(x => x.m.kw > 0), kwAllS = allKw.filter(x => !x.m.ab).reduce((s, x) => s + x.m.kw, 0), kwAllT = allKw.reduce((s, x) => s + x.m.kw, 0);
+  const netAllS = solar - h.base - kwAllS, netAllT = dynamo + solar - h.base - kwAllT, harAll = (h.base + kwAllT) * (1 + loss);
+  const stable = netAllS >= -1e-9 && netAllT >= -1e-9 && (!har || harAll <= harCap + 1e-9);
+  const needSolar = netAllS < 0 ? Math.ceil(-netAllS / solarPer(env) - 1e-9) : 0;
   const bat = sum('bat'), netT = dynamo + solar - loadT, netS = solar - loadS;
   const runOf = n => n >= -1e-9 ? Infinity : bat * 3600 / -n;
   const cargo = Math.max(0, h.cargo * (1 + sum('cargoPct') / 100));
@@ -1532,6 +1543,7 @@ function fitStats(h, f, au = 1, full = true) {
   const lasers = sl.filter(x => x.m.mine);
   const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * (1 + sum('minePct') / 100);
   const lst = Math.max(0, ...lasers.map(x => x.m.lst));
+  const solarN = sl.filter(x => x.m.solar).length;
   const errs = !drive || !har || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
   if (full) {
   if (!drive) issues.push(['err', 'Kein Antrieb eingebaut.']);
@@ -1541,19 +1553,20 @@ function fitStats(h, f, au = 1, full = true) {
   if (har && harLoad > harCap + 1e-9) issues.push(['err', `Kabelbaum überlastet: ${fmt(harLoad)} kW von ${fmt(harCap)} kW Durchsatz.`]);
   if (netS < 0) issues.push([bat ? 'warn' : 'err', bat ? `Im Stand fehlen ${fmt(-netS)} kW: Batterie leer nach ${fmtT(runOf(netS))}, dann BLACKOUT.` : `Im Stand fehlen ${fmt(-netS)} kW und es ist keine Batterie eingebaut: sofort BLACKOUT, sobald der Antrieb aus ist.`]);
   if (netT < 0) issues.push(['warn', `Auch unter Schub fehlen ${fmt(-netT)} kW: Batterie leer nach ${fmtT(runOf(netT))}.`]);
-  if (lasers.length && !has('solar') && au > 0) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
+  if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
-    cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN: sl.filter(x => x.m.solar).length,
+    cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env),
     fillMin: mine > 0 ? cargo / mine : Infinity, issues, ok: !errs};
 }
 
 /* ---- Fitting-Optimierer: lokale Suche (Einzel- und Paartausch) über alle Slots, mehrere Startpunkte ---- */
 const ROLES = [['fracht', '📦 Transporter / Frachter', 'maximaler Laderaum'], ['bergbau', '⛏️ Bergbau / Miner', 'maximale Abbaurate ohne Blackout im Stand'], ['kampf', '⚔️ Kampf / Gefecht', 'Schaden × Aushalten'], ['allround', '🛡️ Allrounder / Sicher', 'autark mit Solarzelle, ausgewogen']];
-const PREFS = [['fast', '🚀 Schneller fliegen / warpen'], ['autark', '☀️ Autark ohne Blackout'], ['smelt', '🔥 Mit Bordschmelze'], ['t1', '🛒 Nur kaufbare Stufe-I-Module']];
+const PREFS = [['fast', '🚀 Schneller fliegen / warpen'], ['autark', '☀️ Autark ohne Blackout'], ['stable', '⚖️ Komplett stabil (alles an)'], ['smelt', '🔥 Mit Bordschmelze'], ['t1', '🛒 Nur kaufbare Stufe-I-Module']];
 /* Betriebszustände für die Rolle: was läuft beim typischen Einsatz */
 function roleOff(h, f, role, P) {
   f.off = {};
+  if (P.stable) return f;   /* komplett stabil: alle Verbraucher laufen */
   for (const x of slotList(f)) {
     if (x.m.use === 'D' || x.m.use === '-') continue;
     const on = x.m.use === 'F' ? role === 'kampf'
@@ -1572,6 +1585,7 @@ function fitScore(h, f, role, P, au, costs, lam) {
   if (P.autark || role === 'allround') { if (!s.solarN) v += 1; if (!s.bat) v += 1; if (s.netS < 0) v += -s.netS / 100; }
   if (P.smelt && !s.smelt) v += 1;
   if (s.netS < 0 && !s.bat) v += 1;
+  if (P.stable) v += Math.max(0, -s.netAllS) / 100 + Math.max(0, -s.netAllT) / 100 + (s.harCap ? Math.max(0, s.harAll - s.harCap) / s.harCap : 0);
   if (role === 'bergbau') { if (!s.mine) v += 1; else if (s.runS / 60 < s.fillMin) v += Math.min(1, (s.fillMin - s.runS / 60) / s.fillMin); }
   if (role === 'kampf') { if (!s.dps) v += 1; if (s.runT < 120) v += (120 - s.runT) / 120; }
   let sc = role === 'fracht' ? s.cargo * (1 + s.ehp * 1e-7)
@@ -1640,7 +1654,7 @@ function optimize(h, role, P = {}, au = 1, maxExact = 60000) {
             const f = {drive:d, harness:hr, hi:a.l, mid:b.l, lo:c.l, off:{}}, sc = ev(f).score; evals++;
             if (sc > bestS) { bestS = sc; bestF = copy(f); } } } }
     }
-    if (bestF) { const r = fitScore(h, roleOff(h, bestF, role, P), role, P, au); return {fit: bestF, ok: r.ok, score: r.score, stats: r.s, evals, exact: true}; }
+    if (bestF) { canon(bestF); const r = fitScore(h, roleOff(h, bestF, role, P), role, P, au); return {fit: bestF, ok: r.ok, score: r.score, stats: r.s, evals, exact: true}; }
   }
   /* Startpunkte: leer mit jeder Kern-Kombination (Antrieb × Kabelbaum), Werft-Standard und einige zufällige (fester Seed, reproduzierbar) */
   let seed = 12345; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
@@ -1688,14 +1702,16 @@ function optimize(h, role, P = {}, au = 1, maxExact = 60000) {
 /* ---- Schiffe & Fitting: Oberfläche ---- */
 ui.sh = {q:'', slot:'', list:false, msg:''};
 function shipState() {
-  const s = state.ship = Object.assign({id:'Weasel', au:1, role:'', prefs:{}, auto:false}, state.ship && typeof state.ship === 'object' ? state.ship : {});
+  const s = state.ship = Object.assign({id:'Weasel', au:1, thr:1, solarKw:null, role:'', prefs:{}, auto:false}, state.ship && typeof state.ship === 'object' ? state.ship : {});
+  if (!(s.thr >= 0 && s.thr <= 1)) s.thr = 1;
+  if (!(s.solarKw > 0)) s.solarKw = null;
   if (!HULLS.some(h => h.id === s.id)) s.id = 'Weasel';
   if (!(s.au > 0)) s.au = 1;
   if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
   if (!state.fits || typeof state.fits !== 'object') state.fits = {};
   return s;
 }
-function curFit() { const s = shipState(), h = hullOf(s.id); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s}; }
+function curFit() { const s = shipState(), h = hullOf(s.id); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s, env:{au:s.au, thr:s.thr, solarKw:s.solarKw}}; }
 /* Kurzbeschreibung der Wirkung eines Moduls */
 function modTxt(m) {
   const p = (v, l) => (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' % ' + l, t = [];
@@ -1757,7 +1773,7 @@ const PREFLIGHT = [
   ['📦', 'Fracht frei', 'Laderaum leeren oder Platz für die Ausbeute lassen; Bordschmelze verkleinert das Erz-Volumen.']
 ];
 function renderShip() {
-  const {h, f, s} = curFit(), st = fitStats(h, f, s.au), P = s.prefs;
+  const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
   const maxCargo = h.cargo * (1 + 0.5 * h.lo);
   let o = `<div class="card"><div class="row" style="gap:6px">${HULLS.map(x => `<button class="chip${x.id === h.id ? ' on' : ''}" data-act="shShip" data-id="${esc(x.id)}">${esc(x.id)}<span class="rank"> ${esc(x.role)}</span></button>`).join('')}</div>
   <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³'], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
@@ -1766,8 +1782,7 @@ function renderShip() {
   o += `<div class="card"><b>🤖 Bestes Fitting berechnen</b><div class="sub">Rolle wählen: das Fitting wird sofort berechnet. Präferenzen passen es live an.</div>
   <div class="row" style="gap:6px">${ROLES.map(([k, l, d]) => `<button class="chip${s.role === k ? ' on' : ''}" data-act="shRole" data-id="${k}" title="${esc(d)}">${l}</button>`).join('')}</div>
   <div class="row" style="gap:6px">${PREFS.map(([k, l]) => `<button class="chip pref${P[k] ? ' on' : ''}" data-act="shPref" data-id="${k}" aria-pressed="${!!P[k]}">${l}</button>`).join('')}</div>
-  <div class="row"><button class="b" data-act="shOpt">Bestes Fitting berechnen</button><button data-act="shStd">Werft-Standard</button><button data-act="shClear">Alles leeren</button>
-  <label>Sonnenabstand (AU)<input data-shset="au" inputmode="decimal" style="width:90px" value="${String(s.au).replace('.', ',')}"></label></div>
+  <div class="row"><button class="b" data-act="shOpt">Bestes Fitting berechnen</button><button data-act="shStd">Werft-Standard</button><button data-act="shClear">Alles leeren</button></div>
   ${ui.sh.msg ? `<div class="sub">${ui.sh.msg}</div>` : ''}</div>`;
   /* Fitting */
   o += `<div class="fitgrid"><div><h2>Fitting ${s.auto && s.role ? `<span class="rank">· optimiert: ${esc(ROLES.find(r => r[0] === s.role)[1])}</span>` : '<span class="rank">· manuell</span>'}</h2>`
@@ -1777,13 +1792,18 @@ function renderShip() {
   o += `<div><h2>Live-Bilanz ${st.ok ? '<span class="g">✔ gültig</span>' : '<span class="r">✖ ungültig</span>'}</h2><div class="card">
   ${bar('CPU', st.cpu, h.cpu)}${bar('Netz', st.net, h.net)}${bar('Kabelbaum', st.harLoad, st.harCap, ' kW', ` <span class="rank">(inkl. ${fmt(st.loss * 100)} % Verlust)</span>`)}${bar('Fracht', st.cargo, maxCargo, ' m³', ' <span class="rank">(vom Maximum)</span>')}
   <div class="sub">Kabelbaum: (Grundlast ${h.base} kW + laufende Verbraucher) × (1 + Verlust) muss in den Durchsatz passen.</div></div>
-  <div class="card"><b>⚡ Strombilanz</b><table class="mini"><tbody>
-  <tr><th></th><th>Unter Schub</th><th>Im Stand</th></tr>
-  <tr><td>Dynamo</td><td>${fmt(st.dynamo)} kW</td><td>–</td></tr>
-  <tr><td>Solarzelle${s.au !== 1 ? ` (${fmt(s.au)} AU)` : ''}</td><td>${fmt(st.solar)} kW</td><td>${fmt(st.solar)} kW</td></tr>
-  <tr><td>Verbrauch</td><td>${fmt(st.loadT)} kW</td><td>${fmt(st.loadS)} kW</td></tr>
-  <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT)}</td><td>${runTxt(st.netS, st.runS)}</td></tr></tbody></table>
-  <div class="sub">Batterie ${fmt(st.bat)} kWh. Laufzeit = Kapazität ÷ fehlende Leistung. Im Stand liefert nur die Solarzelle Strom (Nachbrenner aus).</div></div>
+  <div class="card"><b>⚡ Strombilanz</b>
+  <div class="row"><label>Schub ${Math.round(st.thr * 100)} %<input type="range" min="0" max="100" step="5" data-shset="thr" value="${Math.round(st.thr * 100)}" style="min-height:auto;width:150px;padding:0"></label>
+  <label>Sonnenabstand (AU)<input data-shset="au" inputmode="decimal" style="width:80px" value="${String(s.au).replace('.', ',')}"></label>
+  <label>Solar je Zelle, im Spiel abgelesen (kW)<input data-shset="solarKw" inputmode="decimal" style="width:110px" placeholder="${fmt(120 / s.au ** 2)} (berechnet)" value="${s.solarKw ? String(s.solarKw).replace('.', ',') : ''}"></label></div>
+  <table class="mini"><tbody>
+  <tr><th></th><th>Unter Schub (${Math.round(st.thr * 100)} %)</th><th>Im Stand</th><th>Dauerbetrieb, alles an</th></tr>
+  <tr><td>Dynamo</td><td>${fmt(st.dynamo)} kW</td><td>–</td><td>– / ${fmt(st.dynamo)} kW</td></tr>
+  <tr><td>Solarzelle${st.solarN ? ` <span class="rank">${st.solarN}× ${fmt(st.solarPer)} kW</span>` : ''}</td><td>${fmt(st.solar)} kW</td><td>${fmt(st.solar)} kW</td><td>${fmt(st.solar)} kW</td></tr>
+  <tr><td>Verbrauch</td><td>${fmt(st.loadT)} kW</td><td>${fmt(st.loadS)} kW</td><td>${fmt(st.solar - st.netAllS)} kW</td></tr>
+  <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT)}</td><td>${runTxt(st.netS, st.runS)}</td><td>${st.netAllS >= 0 ? `<span class="g">+${fmt(st.netAllS)} kW</span>` : `<span class="r">${fmt(st.netAllS)} kW</span>`}</td></tr></tbody></table>
+  <div class="iss ${st.stable ? 'info' : 'warn'}" style="margin-top:6px">${st.stable ? '<span class="g">✔ Komplett stabil:</span> Alle Module können dauerhaft laufen, auch im Stand ohne Schub. Die Batterie wird nie leer.' : `⚖️ Nicht dauerhaft stabil mit allen Modulen an: ${[st.netAllS < 0 ? `im Stand fehlen ${fmt(-st.netAllS)} kW` : '', st.netAllT < 0 ? `unter Schub fehlen ${fmt(-st.netAllT)} kW` : '', st.harAll > st.harCap + 1e-9 ? `Kabelbaum bräuchte ${fmt(st.harAll)} kW` : ''].filter(Boolean).join(', ')}.${st.needSolar ? (st.needSolar <= st.freeMid ? ` Lösung: ${st.needSolar} Solarzelle(n) in freie Mid-Slots (je ${fmt(st.solarPer)} kW), Verbraucher abschalten oder „⚖️ Komplett stabil“ beim Optimierer wählen.` : ` Dafür bräuchtest du ${st.needSolar} Solarzelle(n) mehr (je ${fmt(st.solarPer)} kW), aber nur ${st.freeMid} Mid-Slot ist frei. Lösung: einen Verbraucher weniger (z. B. Laser II → Laser I) oder „⚖️ Komplett stabil“ beim Optimierer wählen.`) : ' Lösung: Verbraucher abschalten, größeren Kabelbaum/Energieverstärker oder „⚖️ Komplett stabil“ beim Optimierer wählen.'}`}</div>
+  <div class="sub">Strom unter Schub = Dynamo × Schub + Solar. Im Stand liefert nur die Solarzelle: 120 kW × (1 AU ÷ Abstand)², oder dein im Spiel abgelesener Wert. Überschuss lädt die Batterie, ein Defizit leert sie (Laufzeit = Kapazität ÷ fehlende Leistung, Batterie ${fmt(st.bat)} kWh). Dynamo linear zum Schub und das Abstandsgesetz sind Annahmen: Wiki und Bordbuch sagen nur „weniger Schub, weniger Strom“ und „weiter draußen weniger“.</div></div>
   <div class="card kpis">${[['Fracht', fmt(st.cargo) + ' m³'], ['Tempo', fmt(st.speed) + ' m/s' + (st.speedAB > st.speed ? ` <span class="rank">(${fmt(st.speedAB)} mit Nachbrenner)</span>` : '')], ['Warp', fmt(st.warp) + ' AU/s'], ['Beschleunigung', fmt(st.acc) + ' m/s²'], ['Schild', fmt(st.shield)], ['Panzerung', fmt(st.armor)], ['Rumpf', fmt(st.hull)], ['Aushalten (Ø EHP)', fmt(Math.round(st.ehp))], ['Schaden', fmt(st.dps) + ' DPS'], ['Abbau', st.mine ? fmt(st.mine) + ' m³/Min' + (st.lst ? ` <span class="rank">Stufe ${st.lst}</span>` : '') : '–'], ['Frachtraum voll in', st.mine ? fmtT(st.fillMin * 60) : '–']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   ${st.issues.length ? `<div class="card">${st.issues.map(([t, m]) => `<div class="iss ${t}">${t === 'err' ? '✖' : t === 'warn' ? '⚠' : 'ℹ'} ${esc(m)}</div>`).join('')}</div>` : ''}`;
   /* Kosten */
@@ -1801,9 +1821,9 @@ function renderShip() {
 }
 /* Optimierung ausführen und ins Fitting übernehmen */
 function shOptimize() {
-  const {h, s} = curFit();
+  const {h, s, env} = curFit();
   if (!s.role) { ui.sh.msg = 'Bitte zuerst eine Rolle wählen.'; return; }
-  const t0 = Date.now(), r = optimize(h, s.role, s.prefs, s.au);
+  const t0 = Date.now(), r = optimize(h, s.role, s.prefs, env);
   if (!r.ok) { ui.sh.msg = '<span class="r">Mit diesen Vorgaben passt kein gültiges Fitting auf die ' + esc(h.id) + '.</span> Präferenzen lockern oder anderes Schiff wählen.'; return; }
   state.fits[h.id] = r.fit; s.auto = true;
   const st = r.stats, key = s.role === 'fracht' ? fmt(st.cargo) + ' m³ Fracht' : s.role === 'bergbau' ? fmt(st.mine) + ' m³/Min Abbau' : s.role === 'kampf' ? fmt(st.dps) + ' DPS, ' + fmt(Math.round(st.ehp)) + ' EHP' : 'ausgewogen, autark';
@@ -1831,6 +1851,8 @@ function shipChange(t) {
     delete f.off[k === 'drive' || k === 'har' ? k : k + i]; s.auto = false; ui.sh.msg = '';
   } else if (d.shrun) { if (t.checked) delete f.off[d.shrun]; else f.off[d.shrun] = true; s.auto = false; }
   else if (d.shset === 'au') { const v = parseNum(t.value); if (v > 0) s.au = v; if (s.auto && s.role) shOptimize(); }
+  else if (d.shset === 'thr') { s.thr = Math.min(100, Math.max(0, +t.value || 0)) / 100; if (s.auto && s.role) shOptimize(); }
+  else if (d.shset === 'solarKw') { const v = parseNum(t.value); s.solarKw = v > 0 ? v : null; if (s.auto && s.role) shOptimize(); }
   else if (d.shset === 'slot') ui.sh.slot = t.value;
   save(); render();
 }
@@ -1843,7 +1865,7 @@ document.addEventListener('input', e => {
 });
 
 /* Handel: Frachtraum des aktuellen Fittings als Preset */
-function fitCargoOpt() { const {h, f, s} = curFit(), c = Math.round(fitStats(h, f, s.au).cargo); return `<option value="${c}">Mein Fitting: ${esc(h.id)} (${fmt(c)} m³)</option>`; }
+function fitCargoOpt() { const {h, f, env} = curFit(), c = Math.round(fitStats(h, f, env).cargo); return `<option value="${c}">Mein Fitting: ${esc(h.id)} (${fmt(c)} m³)</option>`; }
 
 /* ---- Schnellsuche (Kopfzeile): Waren, Rezepte, Module, Schiffe; springt in den passenden Tab ---- */
 function gsFind(q) {
