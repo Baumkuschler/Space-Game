@@ -26,7 +26,7 @@ from the jsDelivr CDN the first time you read a screenshot. Everything else work
 | --- | --- |
 | **Handel** | Trade routes between stations: buy here, sell there, profit per cargo load (and per minute if you enter travel times). |
 | **Schiffe & Fitting** | All six ships and 64 modules from the fan wiki. Fit a ship slot by slot with a live check of CPU, Netz, Kabelbaum and the power balance (under thrust and standing still, with battery runtime), or let the optimizer find the best fit for a role (hauler, miner, combat, allrounder) with preference toggles. Shows module costs (buy vs. build) and a shopping/build list. |
-| **Herstellen** | Profit per recipe and per hour, multi-output smelting recipes, and a full chain analysis for one product: sell raw, make part of the chain, make it all, or buy inputs. |
+| **Herstellen** | Yield switch (refinery 90 %, on-board smelter 70 %, full 100 %, shared with Cr/s and Inventar-Planer). Profit per recipe and per hour, multi-output smelting recipes, and a full chain analysis for one product: sell raw, make part of the chain, make it all, or buy inputs. |
 | **Cr/s** | Credits per second for each recipe, with a breakdown of the whole production chain. |
 | **Inventar-Planer** | Enter your inventory (or read it from a screenshot) and get the most valuable production plan, solved as a linear program. |
 | **Preise** | Buy and sell prices per good and station. Prices older than 24 hours are highlighted. Can read prices from a market screenshot (OCR). |

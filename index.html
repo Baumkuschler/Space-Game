@@ -408,6 +408,10 @@ function sanitize(s) {
   s.settings = Object.assign({cargo: 100, travel: {}}, s.settings || {});
   if (!(s.settings.cargo > 0)) s.settings.cargo = 100;
   if (!s.settings.travel || typeof s.settings.travel !== 'object') s.settings.travel = {};
+  /* alter Schalter „Raffinerie-Rezepte laufen auf“ → neuer Ausbeute-Umschalter */
+  if (!s.settings.yieldMode) s.settings.yieldMode = s.settings.refit === 'Schmelze an Bord' ? 'bord' : 'raff';
+  if (!['raff', 'bord', 'voll'].includes(s.settings.yieldMode)) s.settings.yieldMode = 'raff';
+  delete s.settings.refit;
   return s;
 }
 /* Auswahlen im UI zurücksetzen, wenn Station/Tab nicht mehr existiert */
@@ -474,11 +478,11 @@ function renderTrade() {
 }
 
 /* ---- Profit- und Entscheidungsanalyse je Zielprodukt (alles je 1 Stück, Mengen anteilig) ---- */
-const targets = () => [...new Set(state.recipes.filter(r => !r.outs && recOk(r)).map(r => r.out))].map(G).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+const targets = () => [...new Set(RECS().filter(r => !r.outs && recOk(r)).map(r => r.out))].map(G).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 const newAcc = () => ({raw:{}, made:{}, fee:0, secs:0});
 /* Rezeptwahl: günstigstes Rezept nach aktuellen Zutaten-Einstellungen, sonst das erste */
 function pickRecipe(g, seen) {
-  const rs = state.recipes.filter(r => r.out === g && !r.outs && outPerPass(r) >= 1);
+  const rs = RECS().filter(r => r.out === g && !r.outs && outPerPass(r) >= 1);
   if (!rs.length || seen.includes(g)) return null;
   let b = rs[0], bc = Infinity;
   for (const r of rs) { const c = recCost(r, ui.hst, [...seen, g]); if (c != null && c < bc) { bc = c; b = r; } }
@@ -502,7 +506,7 @@ function valueOf(raw, f) {
 function cheapest(g, seen, top) {
   const buy = top ? null : best(g, ui.hst, 'buy');
   let m = null;
-  if (!seen.includes(g)) for (const r of state.recipes) {
+  if (!seen.includes(g)) for (const r of RECS()) {
     const n = r.out === g && !r.outs ? outPerPass(r) : 0;
     if (n < 1) continue;
     let c = r.fee || 0, t = r.secs, ok = true; const buys = {};
@@ -557,17 +561,44 @@ function analysis() {
 }
 
 /* ---- Herstellen ---- */
-/* Ausbeute: Raffinerie 90 %, Schmelze an Bord 70 %, abgerundet je Durchgang (laut Wiki) */
+/* Ausbeute: Raffinerie 90 %, Schmelze an Bord 70 %, abgerundet je Durchgang (laut Wiki/Bordbuch).
+   Umschalter (Herstellen, Cr/s, Inventar): raff = Raffinerie 90 %, bord = Schmelze an Bord 70 %, voll = volle Menge 100 % */
 const YF = {'Raffinerie':0.9, 'Schmelze an Bord':0.7};
+const YMODES = [['raff', '🔥 Raffinerie (90 %)'], ['bord', '🚀 Schmelze an Bord (70 %)'], ['voll', '💯 Volle Menge (100 %)']];
+const ymode = () => { const m = state.settings.yieldMode; return m === 'bord' || m === 'voll' ? m : 'raff'; };
 function outPerPass(r) {
-  const w = r.where === 'Raffinerie/Bordschmelze' ? (state.settings.refit || 'Raffinerie') : r.where;
-  return r.exact ? r.yield : Math.floor(r.yield * (YF[w] ?? 1));
+  const m = ymode(), w = r.where === 'Raffinerie/Bordschmelze' ? (m === 'bord' ? 'Schmelze an Bord' : 'Raffinerie') : r.where;
+  return r.exact ? r.yield : Math.floor(r.yield * (m === 'voll' ? 1 : YF[w] ?? 1));
 }
+/* Aktive Rezepte je Ausbeute-Modus. Schmelzrezepte mit mehreren Produkten gibt es als Raffinerie- und als Bord-Variante (exakte Spielwerte):
+   - Raffinerie: nur die Raffinerie-Varianten.
+   - Schmelze an Bord: nur die Bord-Varianten; fehlt für ein Erz die Bord-Variante, wird sie aus der Raffinerie-Variante berechnet
+     (Menge ÷ 0,9 × 0,7 abgerundet, 3-fache Dauer, keine Gebühr – so verhalten sich alle Paare mit Spielwerten).
+   - Volle Menge: Raffinerie-Varianten mit Menge ÷ 0,9 abgerundet (Gebühr und Dauer der Raffinerie). */
+let recCache = null;
+function RECS() {
+  const k = state.recipes, m = ymode();
+  if (recCache && recCache.k === k && recCache.m === m && recCache.n === k.length) return recCache.v;
+  const smelt = r => r.outs && (r.where === 'Raffinerie' || r.where === 'Schmelze an Bord');
+  const bordIn = new Set(k.filter(r => smelt(r) && r.where === 'Schmelze an Bord').map(r => r.ing.map(i => i.good).join('+')));
+  const v = [];
+  for (const r of k) {
+    if (!smelt(r)) { v.push(r); continue; }
+    if (r.where === 'Schmelze an Bord') { if (m === 'bord') v.push(r); continue; }
+    if (m === 'raff') v.push(r);
+    else if (m === 'voll') v.push({...r, outs: r.outs.map(o => ({...o, qty: Math.floor(o.qty / 0.9 + 1e-9)})), label: r.label + ' (volle Menge)', derived: true});
+    else if (!bordIn.has(r.ing.map(i => i.good).join('+'))) v.push({...r, where: 'Schmelze an Bord', fee: 0, secs: r.secs * 3, outs: r.outs.map(o => ({...o, qty: Math.floor(o.qty / 0.9 * 0.7 + 1e-9)})), label: r.label + ' (Bord, berechnet)', derived: true});
+  }
+  recCache = {k, m, n: k.length, v};
+  return v;
+}
+/* Umschalter für die Ausbeute (gleiche Einstellung in Herstellen, Cr/s und Inventar-Planer) */
+const ySel = () => `<label>Ausbeute im Spiel<select data-set="ymode">${YMODES.map(([v, l]) => `<option value="${v}"${ymode() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
 function unitCost(g, st, seen) {
   const m = state.mode[g] || 'buy';
   if (m === 'mine') return 0;
   if (m === 'make' && !seen.includes(g)) {
-    const cs = state.recipes.filter(r => outsOf(r).some(o => o.good === g)).map(r => recCost(r, st, [...seen, g], g)).filter(num);
+    const cs = RECS().filter(r => outsOf(r).some(o => o.good === g)).map(r => recCost(r, st, [...seen, g], g)).filter(num);
     if (cs.length) return Math.min(...cs);
   }
   return best(g, st, 'buy');
@@ -592,7 +623,7 @@ function recCost(r, st, seen, g = r.out) {
   return sw > 0 ? tot * w[os.indexOf(o)] / sw / o.qty : null;
 }
 function recRows() {
-  return state.recipes.filter(r => !r.outs && recOk(r)).map(r => {
+  return RECS().filter(r => !r.outs && recOk(r)).map(r => {
     const cost = recCost(r, ui.hst, [r.out]), sell = best(r.out, ui.hst, "sell");
     const profit = cost != null && sell != null ? sell - cost : null;
     return {r, g:G(r.out), cost, sell, profit, pct: profit != null && cost > 0 ? profit / cost * 100 : null,
@@ -602,7 +633,7 @@ function recRows() {
 /* ---- Schmelzrezepte mit mehreren Outputs: Gesamtwert aller Produkte vs. Erz direkt verkaufen ---- */
 function smeltRows() {
   const st = ui.hst;
-  return state.recipes.filter(r => r.outs && recOk(r)).map(r => {
+  return RECS().filter(r => r.outs && recOk(r)).map(r => {
     const miss = [];
     const os = r.outs.map(o => { const p = best(o.good, st, 'sell'); if (p == null) miss.push(G(o.good)?.name || o.good); return {...o, val: p == null ? null : p * o.qty}; });
     const imiss = r.ing.filter(i => unitCost(i.good, st, []) == null).map(i => G(i.good)?.name || i.good);
@@ -623,7 +654,7 @@ function smeltTable() {
 }
 function renderMake() {
   const rows = recRows();
-  const ings = [...new Set(state.recipes.flatMap(r => r.ing.map(i => i.good)))].map(G).filter(Boolean);
+  const ings = [...new Set(RECS().flatMap(r => r.ing.map(i => i.good)))].map(G).filter(Boolean);
   const cols = [
     {k:"n", l:"Rezept", v:x => x.g.name, f:x => esc(x.r.label || x.g.name) + ` <span class="rank">${esc(x.r.where)}, ${x.r.secs} s, ${outPerPass(x.r)} Stk./Durchg.${x.r.fee ? ', Gebühr ' + money(x.r.fee) : ''}</span>`},
     {k:"cost", l:"Herstellungskosten", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)},
@@ -633,12 +664,12 @@ function renderMake() {
     {k:"perHour", l:"Gewinn/Std", v:x => x.perHour, f:x => gain(x.perHour, " Cr")},
     {k:"be", l:"Break-even", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)}
   ];
-  return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label><label>Raffinerie-Rezepte laufen auf<select data-set="refit"><option>Raffinerie</option><option${state.settings.refit === 'Schmelze an Bord' ? ' selected' : ''}>Schmelze an Bord</option></select></label></div>
+  return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label>${ySel()}</div>
   <div class="sub">Zutaten-Quelle je Ware (Kosten werden aus Zutatenpreisen berechnet; „Selbst abbauen“ = 0 Cr):</div>
   <div class="row">${ings.map(g => `<label>${esc(g.name)}<select data-mode="${g.id}">
     <option value="buy"${(state.mode[g.id] || "buy") === "buy" ? " selected" : ""}>Kaufen (Marktpreis)</option>
     <option value="mine"${state.mode[g.id] === "mine" ? " selected" : ""}>Selbst abbauen (0 Cr)</option>
-    ${state.recipes.some(r => outsOf(r).some(o => o.good === g.id)) ? `<option value="make"${state.mode[g.id] === "make" ? " selected" : ""}>Herstellen (Rezept)</option>` : ""}
+    ${RECS().some(r => outsOf(r).some(o => o.good === g.id)) ? `<option value="make"${state.mode[g.id] === "make" ? " selected" : ""}>Herstellen (Rezept)</option>` : ""}
   </select></label>`).join("")}</div></div>` + (rows.length ? tbl(cols, rows, "make") : HINT) + smeltTable();
 }
 
@@ -792,7 +823,7 @@ function planInv() {
   const inv = {}, cache = {};
   for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
   const pr = g => (g in cache ? cache[g] : (cache[g] = invPrice(g)));
-  const wh = ui.inv.wh, pool = new Set(state.recipes.filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
+  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
   const avail = new Set(Object.keys(inv)), use = [];
   for (let grew = true; grew;) { grew = false; for (const r of [...pool]) if (r.ing.every(i => avail.has(i.good))) { pool.delete(r); use.push(r); outsOf(r).forEach(o => { if (o.qty > 0) avail.add(o.good); }); grew = true; } }
   const goods = [...avail], gi = Object.fromEntries(goods.map((g, i) => [g, i]));
@@ -1169,7 +1200,7 @@ function renderInv() {
   let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">\ud83d\udccb Inventar-Screenshot hier mit Strg + V einf\u00fcgen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und sofort berechnet. Die Texterkennung braucht Internet und l\u00e4uft nur in der lokal ge\u00f6ffneten Datei.</span></div>`;
   if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen\u2026</div>`;
   if (ui.invMsg) h += `<div class="hint">${esc(ui.invMsg)}</div>`;
-  h += `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-invset="pb"><option value="base"${ui.inv.pb === 'base' ? ' selected' : ''}>Grundpreise (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Marktpreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">Grundpreise: Wiki-Werte (Markt tau Ceti), \u00fcberschreibbar in den Preisfeldern. Ohne Wert gilt der Durchschnitt deiner eingetragenen Preise. Verkauft wird zum Preis ohne Mengenabschlag.</div></div>`;
+  h += `<div class="card"><div class="row">${tierBar()}${ySel()}<label>Preisbasis<select data-invset="pb"><option value="base"${ui.inv.pb === 'base' ? ' selected' : ''}>Grundpreise (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Marktpreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">Grundpreise: Wiki-Werte (Markt tau Ceti), \u00fcberschreibbar in den Preisfeldern. Ohne Wert gilt der Durchschnitt deiner eingetragenen Preise. Verkauft wird zum Preis ohne Mengenabschlag.</div></div>`;
   const ids = Object.keys(state.inv).filter(g => G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
   h += `<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`);
   h += `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>`;
@@ -1231,7 +1262,7 @@ ui.sort.crs = {k: 'crs', d: -1};
 const recName = r => r.label || G(r.out)?.name || '?';
 function crsRows() {
   const c = ui.crs, own = c.mode === 'own', q = c.q.toLowerCase();
-  return state.recipes.filter(recOk).map(r => {
+  return RECS().filter(recOk).map(r => {
     const os = outsOf(r), miss = [];
     let rev = 0, cost = r.fee || 0;
     for (const o of os) { const p = best(o.good, c.st, 'sell'); if (p == null) miss.push(G(o.good)?.name || o.good); else rev += o.qty * p; }
@@ -1255,7 +1286,7 @@ function renderCrs() {
   ];
   const wh = [['', 'Alle'], ['Fabrik', 'Fabrik'], ['Raffinerie', 'Raffinerie'], ['Schmelze an Bord', 'Schmelze an Bord'], ['Labor', 'Labor']];
   return `<div class="card"><div class="row">
-    ${tierBar()}<label>Modus<select data-crs="mode"><option value="buy"${c.mode === 'buy' ? ' selected' : ''}>Zukauf-Produktion</option><option value="own"${c.mode === 'own' ? ' selected' : ''}>Eigenproduktion (Zutaten 0 Cr)</option></select></label>
+    ${tierBar()}${ySel()}<label>Modus<select data-crs="mode"><option value="buy"${c.mode === 'buy' ? ' selected' : ''}>Zukauf-Produktion</option><option value="own"${c.mode === 'own' ? ' selected' : ''}>Eigenproduktion (Zutaten 0 Cr)</option></select></label>
     <label>Preisbasis<select data-crs="st"><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, c.st)}</select></label>
     <label>Ort<select data-crs="where">${wh.map(([v, l]) => `<option value="${v}"${c.where === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Suche<input data-crs="q" value="${esc(c.q)}" placeholder="Produkt…"></label>
@@ -1685,7 +1716,7 @@ function slotSel(h, f, k, i) {
 }
 function fitCost(f) {
   const cnt = {}; slotList(f).forEach(x => { cnt[x.m.n] = (cnt[x.m.n] || 0) + 1; });
-  return Object.entries(cnt).map(([n, q]) => { const buy = best(n, ui.hst, 'buy'), c = state.recipes.some(r => r.out === n) ? cheapest(n, [], true) : null; return {n, q, buy, build: c ? c.cost : null}; });
+  return Object.entries(cnt).map(([n, q]) => { const buy = best(n, ui.hst, 'buy'), c = RECS().some(r => r.out === n) ? cheapest(n, [], true) : null; return {n, q, buy, build: c ? c.cost : null}; });
 }
 function shopList(rows) {
   const acc = newAcc(), buyL = [], makeL = [];
@@ -1816,7 +1847,7 @@ function renderData() {
 /* ---- Rendern ---- */
 const R = {trade:renderTrade, ship:renderShip, make:renderMake, crs:renderCrs, inv:renderInv, prices:renderPrices, rec:renderRec, data:renderData};
 function render(skip) {
-  sanitizeUi();
+  sanitizeUi(); recCache = null;
   document.getElementById("tabs").innerHTML = TABS.map(([k, l]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`).join("");
   for (const [k] of TABS) {
     const p = document.getElementById("p-" + k);
@@ -1935,7 +1966,7 @@ document.addEventListener("change", e => {
   else if (d.mode) state.mode[d.mode] = t.value;
   else if (d.set) {
     const v = parseNum(t.value);
-    if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "refit") state.settings.refit = t.value;
+    if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
     else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
   } else if (d.edit) {
     const [kind, id, field] = d.edit.split("|"), o = kind === "good" ? G(id) : S(id);
@@ -1965,7 +1996,7 @@ document.addEventListener("change", e => {
       if (cur === OLD_STATIONS && !used) { state.stations = STATIONS.map(x => ({...x})); dirty = true; }
     }
     if (dirty) save();
-    state.settings = Object.assign({cargo:100, travel:{}}, s.settings || {});
+    state.settings = sanitize({settings: Object.assign({cargo:100, travel:{}}, s.settings || {})}).settings;
   }
   render();
   /* lokale Preise sind schon geladen; eine eingestellte Preisquelle wird danach eingemischt */
