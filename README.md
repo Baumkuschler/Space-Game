@@ -25,6 +25,7 @@ from the jsDelivr CDN the first time you read a screenshot. Everything else work
 | Tab | What it shows |
 | --- | --- |
 | **Handel** | Trade routes between stations: buy here, sell there, profit per cargo load (and per minute if you enter travel times). |
+| **Schiffe & Fitting** | All six ships and 64 modules from the fan wiki. Fit a ship slot by slot with a live check of CPU, Netz, Kabelbaum and the power balance (under thrust and standing still, with battery runtime), or let the optimizer find the best fit for a role (hauler, miner, combat, allrounder) with preference toggles. Shows module costs (buy vs. build) and a shopping/build list. |
 | **Herstellen** | Profit per recipe and per hour, multi-output smelting recipes, and a full chain analysis for one product: sell raw, make part of the chain, make it all, or buy inputs. |
 | **Cr/s** | Credits per second for each recipe, with a breakdown of the whole production chain. |
 | **Inventar-Planer** | Enter your inventory (or read it from a screenshot) and get the most valuable production plan, solved as a linear program. |
@@ -45,6 +46,19 @@ npm test
 
 The tests load the `<script>` from `index.html` into a sandbox with a stubbed DOM, so they test the
 same code the browser runs. See [`test/load.mjs`](test/load.mjs).
+
+## Fitting model
+
+Ship and module values are in `HULLS` and `MODS_TXT` in the script (source: fan wiki ship pages,
+module comparison and "Energie an Bord", game version 0.6.1-alpha). The rules:
+
+- Kabelbaum: `(Grundlast + running consumers) × (1 + loss)` must fit the throughput (loss 8 % tier I, 5 % tier II).
+- Power under thrust = dynamo (+ solar); standing still = solar only. Battery runtime = capacity ÷ missing power.
+- Identical bonuses add up in full (as in the Bordbuch); in the game they stack weaker, so values are upper bounds.
+- Assumptions marked in the UI: dynamo factor 1 for all ships except the Weasel (1.4), solar falls with 1/AU², resistances capped at 75 %.
+
+The optimizer checks every combination when the search space is small (≤ 60,000 fits) and otherwise
+uses a local search (single and pair swaps, soft penalties, restarts). The tests compare it with a full search.
 
 ## Updating game data
 
