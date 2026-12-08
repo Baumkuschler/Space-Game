@@ -1,0 +1,51 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from './load.mjs';
+
+const app = load();
+const close = (got, want, msg) => want.forEach((w, i) => assert.ok(Math.abs(got[i] - w) < 1e-7, `${msg ?? ''} x[${i}]=${got[i]} want ${w}`));
+const dot = (c, x) => c.reduce((s, v, i) => s + v * x[i], 0);
+
+test('simplex solves a textbook LP', () => {
+  /* max 3x + 5y, x <= 4, 2y <= 12, 3x + 2y <= 18  ->  x=2, y=6, z=36 */
+  const x = app.simplex([3, 5], [[1, 0], [0, 2], [3, 2]], [4, 12, 18]);
+  close(x, [2, 6]);
+  assert.ok(Math.abs(dot([3, 5], x) - 36) < 1e-7);
+});
+
+test('simplex returns zero when no variable pays', () => {
+  close(app.simplex([-1, 0], [[1, 1]], [10]), [0, 0]);
+});
+
+test('simplex returns null for an unbounded problem', () => {
+  /* x - y <= 1 lets y grow without limit */
+  assert.equal(app.simplex([0, 1], [[1, -1]], [1]), null);
+});
+
+test('simplex handles degenerate constraints (b = 0) without cycling', () => {
+  const x = app.simplex([2, 3, -1, -12], [[-2, -9, 1, 9], [1 / 3, 1, -1 / 3, -2], [1, 1, 1, 1]], [0, 0, 1]);
+  assert.ok(x, 'expected a solution');
+  [[-2, -9, 1, 9], [1 / 3, 1, -1 / 3, -2], [1, 1, 1, 1]].forEach((row, i) => assert.ok(dot(row, x) <= [0, 0, 1][i] + 1e-7));
+  x.forEach(v => assert.ok(v >= -1e-9));
+});
+
+test('simplex solution is feasible on a recipe-style LP', () => {
+  /* goods rows: ingredient use (+) minus output (-) must stay within stock */
+  const A = [[3, 0], [-2, 1], [0, 1]], b = [30, 0, 4], c = [5, 40];
+  const x = app.simplex(c, A, b);
+  A.forEach((row, i) => assert.ok(dot(row, x) <= b[i] + 1e-7, `row ${i}`));
+  close(x, [10, 4]);
+});
+
+test('planInv never uses more stock than the inventory holds', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+  app.state.inv = {Silikatgestein: 600, 'Eisen-Nickel-Erz': 400, 'Kohlenstoff-Erz': 200};
+  const p = app.planInv();
+  assert.ok(!p.error);
+  for (const [g, used] of Object.entries(p.cons)) {
+    const have = (app.state.inv[g] || 0) + (p.prod[g] || 0);
+    assert.ok(used <= have + 1e-9, `${g}: used ${used}, had ${have}`);
+  }
+  for (const {k} of p.plan) assert.ok(Number.isInteger(k) && k > 0);
+});

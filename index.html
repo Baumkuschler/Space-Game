@@ -956,6 +956,70 @@ function gMatch(txt) {
   }
   return best;
 }
+/* Mengen-Badge: einfarbig dunkles Rechteck unten rechts im Icon. Sucht die gleichf\u00f6rmige dunkle Fl\u00e4che oberhalb des Namens
+   und liefert ihr Rechteck samt Farbe, damit nur die Ziffern (ohne Icon-Pixel daneben) gelesen werden. */
+function gBadge(d, W, H, cx, top, h) {
+  const rx0 = Math.max(0, Math.round(cx - 5.5 * h)), rx1 = Math.min(W - 1, Math.round(cx + 6.5 * h)), ry0 = Math.max(0, Math.round(top - 4.5 * h)), ry1 = Math.max(0, top - 1);
+  const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1; if (rw < 4 || rh < 4) return null;
+  const N = rw * rh, P = i => 4 * ((ry0 + Math.floor(i / rw)) * W + rx0 + i % rw);
+  const L = new Float32Array(N); for (let i = 0; i < N; i++) { const q = P(i); L[i] = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]; }
+  const order = Array.from({length: N}, (_, i) => i).filter(i => L[i] <= 28).sort((a, b) => L[a] - L[b]);
+  const done = new Uint8Array(N), gap = Math.max(1, Math.round(h * 0.2)), tol = 9;
+  let best = null, tries = 0;
+  for (const seed of order) {
+    if (done[seed] || ++tries > 300) continue;
+    const q0 = P(seed), col = [d[q0], d[q0 + 1], d[q0 + 2]], M = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { const q = P(i); if (Math.abs(d[q] - col[0]) <= tol && Math.abs(d[q + 1] - col[1]) <= tol && Math.abs(d[q + 2] - col[2]) <= tol) M[i] = 1; }
+    /* L\u00fccken bis gap px schlie\u00dfen (Unsch\u00e4rfe um die Ziffern trennt sonst das Badge) */
+    const C = Uint8Array.from(M);
+    for (let y = 0; y < rh; y++) { let last = -1; for (let x = 0; x < rw; x++) if (M[y * rw + x]) { if (last >= 0 && x - last > 1 && x - last <= gap + 1) for (let k = last + 1; k < x; k++) C[y * rw + k] = 1; last = x; } }
+    for (let x = 0; x < rw; x++) { let last = -1; for (let y = 0; y < rh; y++) if (M[y * rw + x]) { if (last >= 0 && y - last > 1 && y - last <= gap + 1) for (let k = last + 1; k < y; k++) C[k * rw + x] = 1; last = y; } }
+    const st = [seed], comp = []; const seen = new Uint8Array(N); seen[seed] = 1;
+    let x0 = rw, x1 = -1, y0 = rh, y1 = -1;
+    while (st.length) {
+      const k = st.pop(), x = k % rw, y = (k - x) / rw; comp.push(k);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const nk of [x + 1 < rw ? k + 1 : -1, x > 0 ? k - 1 : -1, y + 1 < rh ? k + rw : -1, y > 0 ? k - rw : -1]) if (nk >= 0 && !seen[nk] && C[nk]) { seen[nk] = 1; st.push(nk); }
+    }
+    comp.forEach(k => { if (M[k]) done[k] = 1; });
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = comp.length / (bw * bh);
+    if (bw < 0.9 * h || bw > 9 * h || bh < 0.9 * h || bh > 3.2 * h || fill < 0.4 || bw < bh * 0.6) continue;
+    /* Ziffern im Inneren: deutlich hellere Pixel im Rechteck. Ohne sie ist es Hintergrund. */
+    let ink = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L[y * rw + x] > L[seed] + 45) ink++;
+    if (ink < bw * bh * 0.04) continue;
+    /* Badge = dunkelste solche Fl\u00e4che (Icon-Hintergr\u00fcnde sind heller) */
+    const sc = -L[seed] * 1000 + comp.length;
+    if (!best || sc > best.sc) { const ls = comp.filter(k => M[k]).map(k => L[k]).sort((a, b) => a - b); best = {sc, x0, x1, y0, y1, col, L: ls[Math.floor(ls.length * 0.7)]}; }
+  }
+  if (!best) return null;
+  /* Links/rechts nachf\u00fchren: Badge-Spalten sind in den Randzeilen oben und unten dunkel (Ziffern liegen dazwischen).
+     Erweitern nur bei fast gleicher Helligkeit, sonst l\u00e4uft es in den dunklen Hintergrund neben dem Icon. */
+  const b = best, rows = [b.y0, b.y0 + 1, b.y1 - 1, b.y1], dkT = t => x => rows.filter(y => L[y * rw + x] <= b.L + t).length >= 2, dk = dkT(18), dx = x => L[b.y0 * rw + x] <= b.L + 8 && L[b.y1 * rw + x] <= b.L + 8, g2 = Math.max(gap, Math.round(0.8 * h));
+  while (b.x0 < b.x1 && !dk(b.x0)) b.x0++;
+  while (b.x1 > b.x0 && !dk(b.x1)) b.x1--;
+  for (let x = b.x0 - 1, miss = 0; x >= 0 && miss <= g2; x--) if (dx(x)) { b.x0 = x; miss = 0; } else miss++;
+  /* Rechts endet das Badge am Icon-Rahmen: eine helle senkrechte Linie oberhalb des Badges */
+  const ya = Math.max(0, Math.round(b.y0 + ry0 - 6 * h)), yb = b.y0 + ry0 - 1, lumAt = (x, y) => { const q = 4 * (y * W + x); return 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]; };
+  if (yb - ya >= 3) for (let x = b.x1 + 1; x < rw && x - b.x0 < 9 * h; x++) {
+    let n = 0; for (let y = ya; y <= yb; y++) if (lumAt(x + rx0, y) > 90) n++;
+    if (n >= (yb - ya + 1) * 0.9) { b.x1 = Math.max(b.x1, x - 1); break; }
+  }
+  return {x0: b.x0 + rx0, x1: b.x1 + rx0, y0: b.y0 + ry0, y1: b.y1 + ry0, col: b.col};
+}
+/* Tinte im Badge = Farbabstand zur Badge-Farbe (Ziffern hell auf dunkel, auch mit farbigen Kantenpixeln) */
+function gInk(d, W, H, bx) {
+  const g = new Float32Array(W * H), [r, gg, b] = bx.col;
+  for (let y = bx.y0; y <= bx.y1; y++) for (let x = bx.x0; x <= bx.x1; x++) { const q = 4 * (y * W + x); g[y * W + x] = Math.max(Math.abs(d[q] - r), Math.abs(d[q + 1] - gg), Math.abs(d[q + 2] - b)); }
+  return g;
+}
+/* Gelesene Menge pr\u00fcfen: \u201e1.818\u201c oder \u201e1818\u201c, aber nicht \u201e1.18\u201c */
+function qtyOf(txt) {
+  txt = (txt || '').replace(/[^\d.,]/g, '').replace(/,/g, '.').replace(/^\.+|\.+$/g, '');
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(txt)) return null;
+  const q = parseInt(txt.replace(/\./g, ''), 10);
+  return q > 0 ? q : null;
+}
 /* ocr(img, art) liest einen Ausschnitt: art 'name' oder 'zahl'. Gibt Zeilen mit Name, Menge und Roh-Lesungen zur\u00fcck. */
 async function gridCropParse(rgba, W, H, ocr, log) {
   const g = gGray(rgba, W * H), srt = Float32Array.from(g.filter((_, i) => i % 7 === 0)).sort(), p99 = srt[Math.floor(srt.length * 0.99)] || 200;
@@ -978,16 +1042,24 @@ async function gridCropParse(rgba, W, H, ocr, log) {
     let m = null, raw = '';
     reads.forEach(r => { const x = gMatch(r); if (x && (!m || x.d < m.d)) { m = x; raw = r; } });
     if (!m) { log('? Kachel bei x=' + t.x0 + ': Name nicht erkannt (\u201e' + reads.join('\u201c / \u201e') + '\u201c)'); continue; }
-    const cx = (t.x0 + t.x1) / 2, votes = {}, tried = [];
-    for (const [da, db] of [[0, 0], [-1, 0], [0, -1]]) for (const s2b of [6, 8, 10, 12]) {
+    const cx = (t.x0 + t.x1) / 2, votes = {}, tried = [], bx = gBadge(rgba, W, H, cx, t.y0, t.h);
+    const vote = (txt, w) => { tried.push(txt); const q = qtyOf(txt); if (q) votes[q] = (votes[q] || 0) + w; };
+    if (bx) {
+      /* Nur das Badge lesen: Farbabstand als Tinte, 1 px Rand nach innen (Rahmen\u00fcberlappung) */
+      const ink = gInk(rgba, W, H, bx), bh = bx.y1 - bx.y0 + 1;
+      for (const k of [3, 4, 5, 6]) for (const bin of [false, true]) {
+        const s2 = Math.max(2, Math.round(k * 12 / bh));
+        vote((await ocr(gCrop(ink, W, H, bx.x0, bx.y0, bx.x1, bx.y1, s2, bin), 'zahl')).replace(/\s+/g, ''), 1);
+      }
+    }
+    if (!bx || !Object.keys(votes).length) for (const [da, db] of [[0, 0], [-1, 0], [0, -1]]) for (const s2b of [6, 8, 10, 12]) {
       const s2 = Math.max(2, Math.round(s2b * 7 / t.h));
-      const txt = (await ocr(gCrop(g, W, H, Math.round(cx - 1.2 * t.h), Math.round(t.y0 - 2.9 * t.h) + da, Math.round(cx + 4.6 * t.h), Math.round(t.y0 - 1.75 * t.h) + db, s2, false), 'zahl')).replace(/[^\d.]/g, '').replace(/^\.+|\.+$/g, '');
-      tried.push(txt);
-      if (/^\d{1,3}(\.\d{3})*$/.test(txt)) { const q = parseInt(txt.replace(/\./g, ''), 10); if (q > 0) votes[q] = (votes[q] || 0) + 1; }
+      vote((await ocr(gCrop(g, W, H, Math.round(cx - 1.2 * t.h), Math.round(t.y0 - 2.9 * t.h) + da, Math.round(cx + 4.6 * t.h), Math.round(t.y0 - 1.75 * t.h) + db, s2, false), 'zahl')).replace(/\s+/g, ''), 1);
     }
     const top = Object.entries(votes).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0];
-    log('\u2714 ' + m.g.name + ' \u2190 \u201e' + raw + '\u201c, Menge ' + (top ? top[0] + ' (' + top[1] + '/' + tried.length + ' Lesungen: ' + tried.join(' | ') + ')' : 'nicht lesbar (' + tried.join(' | ') + ')'));
-    rows.push({good: m.g.id, qty: top ? +top[0] : 0, tries: tried, note: top && top[1] >= 4 ? '' : 'Menge unsicher, bitte pr\u00fcfen'});
+    log('\u2714 ' + m.g.name + ' \u2190 \u201e' + raw + '\u201c' + (bx ? ' [Badge ' + (bx.x1 - bx.x0 + 1) + '\u00d7' + (bx.y1 - bx.y0 + 1) + ' px]' : ' [kein Badge]') + ', Menge ' + (top ? top[0] + ' (' + top[1] + '/' + tried.length + ' Lesungen: ' + tried.join(' | ') + ')' : 'nicht lesbar (' + tried.join(' | ') + ')'));
+    const total = Object.values(votes).reduce((a, b) => a + b, 0);
+    rows.push({good: m.g.id, qty: top ? +top[0] : 0, tries: tried, note: top && top[1] >= 4 && top[1] >= total * 0.6 && top[1] >= tried.length * 0.6 ? '' : 'Menge unsicher, bitte pr\u00fcfen'});
   }
   return rows;
 }
