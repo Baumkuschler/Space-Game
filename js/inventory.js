@@ -352,50 +352,55 @@ async function gridCropParse(rgba, W, H, ocr, log) {
   return rows;
 }
 
+/* Inventar-Screenshot lesen: liefert {rows: [{good, qty, note}], text}. Wird vom Inventar-Planer und vom Verkaufswert-Tab genutzt. */
+async function invOcrRead(blob, statusId) {
+  invLog('Strg+V erkannt: Bild ' + (blob.type || '?') + ', ' + Math.round(blob.size / 1024) + ' KB');
+  const {c, f, w, h} = await prepImage(blob);
+  invLog('Vorverarbeitung: ' + w + '×' + h + ' px → ' + c.width + '×' + c.height + ' px (Faktor ' + fmt(f) + ', Graustufen, invertiert, Kontrast)');
+  const T = await loadTess();
+  invLog('Tesseract.js geladen');
+  const logger = m => { const el = document.getElementById(statusId); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+  const worker = await T.createWorker('deu', 1, {logger});
+  let rows = [], text = '';
+  try {
+    const PSM = T.PSM || {};
+    /* 1. Versuch: jede Kachel einzeln ausschneiden (Name unter dem Icon, Menge im Icon) */
+    try {
+      const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+      const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(bmp, 0, 0);
+      const id = cx.getImageData(0, 0, cv.width, cv.height); let cur = '';
+      const ocrCrop = async (img, art) => {
+        if (cur !== art) { await worker.setParameters({tessedit_pageseg_mode: PSM.SINGLE_LINE ?? '7', tessedit_char_whitelist: art === 'zahl' ? '0123456789.' : ''}); cur = art; }
+        const c2 = document.createElement('canvas'); c2.width = img.w; c2.height = img.h;
+        const x2 = c2.getContext('2d'), im2 = x2.createImageData(img.w, img.h);
+        for (let i = 0; i < img.w * img.h; i++) { im2.data[4 * i] = im2.data[4 * i + 1] = im2.data[4 * i + 2] = img.data[i]; im2.data[4 * i + 3] = 255; }
+        x2.putImageData(im2, 0, 0);
+        return (await worker.recognize(c2)).data.text.trim();
+      };
+      rows = (await gridCropParse(id.data, cv.width, cv.height, ocrCrop, invLog)).map(r => ({good: r.good, qty: r.qty, on: true, note: r.qty ? r.note : 'Menge nicht lesbar'}));
+      text = '(Kachel-Erkennung, Einzelausschnitte)\n';
+      invLog('Kachel-Erkennung: ' + rows.length + ' Items');
+    } catch (e) { invLog('Kachel-Erkennung fehlgeschlagen: ' + (e && e.message || e)); rows = []; }
+    await worker.setParameters({tessedit_char_whitelist: ''});
+    for (const [name, mode] of rows.length ? [] : [['SPARSE_TEXT', PSM.SPARSE_TEXT ?? '11'], ['AUTO', PSM.AUTO ?? '3']]) {
+      await worker.setParameters({tessedit_pageseg_mode: mode, preserve_interword_spaces: '1'});
+      const t0 = Date.now();
+      const d = (await Promise.race([worker.recognize(c), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))])).data, ws = ocrWords(d);
+      invLog('Modus ' + name + ': ' + ws.length + ' Wörter in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+      text += '--- ' + name + ' ---\n' + d.text + '\n';
+      rows = gridParse(ws);
+      if (!rows.length) { rows = invParse(d.text); if (rows.length) invLog('Zeilenbasierte Erkennung: ' + rows.length + ' Items'); }
+      if (rows.length) break;
+      invLog('Keine Items in Modus ' + name);
+    }
+  } finally { await worker.terminate(); }
+  return {rows, text};
+}
 async function runInvOcr(blob) {
   ui.invLog = []; ui.invRaw = ''; ui.invWords = ''; ui.invBusy = true; ui.invOcr = null;
-  invLog('Strg+V erkannt: Bild ' + (blob.type || '?') + ', ' + Math.round(blob.size / 1024) + ' KB');
   render();
   try {
-    const {c, f, w, h} = await prepImage(blob);
-    invLog('Vorverarbeitung: ' + w + '×' + h + ' px → ' + c.width + '×' + c.height + ' px (Faktor ' + fmt(f) + ', Graustufen, invertiert, Kontrast)');
-    const T = await loadTess();
-    invLog('Tesseract.js geladen');
-    const logger = m => { const el = document.getElementById('inv-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
-    const worker = await T.createWorker('deu', 1, {logger});
-    let rows = [], text = '';
-    try {
-      const PSM = T.PSM || {};
-      /* 1. Versuch: jede Kachel einzeln ausschneiden (Name unter dem Icon, Menge im Icon) */
-      try {
-        const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-        const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(bmp, 0, 0);
-        const id = cx.getImageData(0, 0, cv.width, cv.height); let cur = '';
-        const ocrCrop = async (img, art) => {
-          if (cur !== art) { await worker.setParameters({tessedit_pageseg_mode: PSM.SINGLE_LINE ?? '7', tessedit_char_whitelist: art === 'zahl' ? '0123456789.' : ''}); cur = art; }
-          const c2 = document.createElement('canvas'); c2.width = img.w; c2.height = img.h;
-          const x2 = c2.getContext('2d'), im2 = x2.createImageData(img.w, img.h);
-          for (let i = 0; i < img.w * img.h; i++) { im2.data[4 * i] = im2.data[4 * i + 1] = im2.data[4 * i + 2] = img.data[i]; im2.data[4 * i + 3] = 255; }
-          x2.putImageData(im2, 0, 0);
-          return (await worker.recognize(c2)).data.text.trim();
-        };
-        rows = (await gridCropParse(id.data, cv.width, cv.height, ocrCrop, invLog)).map(r => ({good: r.good, qty: r.qty, on: true, note: r.qty ? r.note : 'Menge nicht lesbar'}));
-        text = '(Kachel-Erkennung, Einzelausschnitte)\n';
-        invLog('Kachel-Erkennung: ' + rows.length + ' Items');
-      } catch (e) { invLog('Kachel-Erkennung fehlgeschlagen: ' + (e && e.message || e)); rows = []; }
-      await worker.setParameters({tessedit_char_whitelist: ''});
-      for (const [name, mode] of rows.length ? [] : [['SPARSE_TEXT', PSM.SPARSE_TEXT ?? '11'], ['AUTO', PSM.AUTO ?? '3']]) {
-        await worker.setParameters({tessedit_pageseg_mode: mode, preserve_interword_spaces: '1'});
-        const t0 = Date.now();
-        const d = (await Promise.race([worker.recognize(c), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))])).data, ws = ocrWords(d);
-        invLog('Modus ' + name + ': ' + ws.length + ' Wörter in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
-        text += '--- ' + name + ' ---\n' + d.text + '\n';
-        rows = gridParse(ws);
-        if (!rows.length) { rows = invParse(d.text); if (rows.length) invLog('Zeilenbasierte Erkennung: ' + rows.length + ' Items'); }
-        if (rows.length) break;
-        invLog('Keine Items in Modus ' + name);
-      }
-    } finally { await worker.terminate(); }
+    const {rows, text} = await invOcrRead(blob, 'inv-status');
     ui.invRaw = text; ui.invBusy = false;
     const ok = rows.filter(r => r.qty > 0), bad = rows.filter(r => !(r.qty > 0));
     if (ok.length) {

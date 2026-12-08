@@ -29,6 +29,7 @@ from the jsDelivr CDN the first time you read a screenshot. Everything else work
 | **Herstellen** | Yield switch (refinery 90 %, on-board smelter 70 %, full 100 %, shared with Cr/s and Inventar-Planer). Profit per recipe and per hour, multi-output smelting recipes, and a full chain analysis for one product: sell raw, make part of the chain, make it all, or buy inputs. |
 | **Cr/s** | Credits per second for each recipe, with a breakdown of the whole production chain. |
 | **Inventar-Planer** | Enter your inventory (or read it from a screenshot) and get the most valuable production plan, solved as a linear program. |
+| **Verkaufswert** | Paste an inventory screenshot (Strg+V) and get its total sell value: per station (with price drop for large amounts), best station, and a split across stations; estimated prices are marked ≈. |
 | **Preise** | Buy and sell prices per good and station. Prices older than 24 hours are highlighted. Can read prices from a market screenshot (OCR). |
 | **Empfehlung** | Top 5 trade routes, crafting recipes and smelting recipes. |
 | **Daten** | Goods, stations, recipes, settings, JSON export/import and reset. |
@@ -89,6 +90,7 @@ ones define):
 | `js/make.js` | Herstellen tab: chain analysis, yield, recipe costs, smelting |
 | `js/ocr.js` | Reading prices from a screenshot |
 | `js/inventory.js` | Inventar-Planer: simplex, production plan, inventory OCR |
+| `js/value.js` | Verkaufswert: inventory screenshot → total sell value per station |
 | `js/crs.js` | Cr/s tab and production chain detail |
 | `js/prices.js` | Preise and Empfehlung tabs |
 | `js/fitting.js` | Ship and module data, fitting balance, optimizer |

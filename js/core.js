@@ -112,6 +112,7 @@ function sanitize(s) {
   s.prices = s.prices && typeof s.prices === 'object' ? s.prices : {};
   s.mode = s.mode && typeof s.mode === 'object' ? s.mode : {};
   s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
+  s.val = s.val && typeof s.val === 'object' ? s.val : {};
   s.base = s.base && typeof s.base === 'object' ? s.base : {};
   s.depth = s.depth && typeof s.depth === 'object' ? s.depth : {};
   s.settings = Object.assign({cargo: 100, travel: {}}, s.settings || {});

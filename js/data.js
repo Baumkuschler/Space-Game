@@ -1,7 +1,7 @@
 /* Grunddaten: Stationen, Rezepte (DATA/DATA2), Volumen, Standardzustand */
 "use strict";
 const KEY = "sg_state_v2";
-const TABS = [["trade","💱 Handel"],["ship","🛠️ Schiffe & Fitting"],["make","🏭 Herstellen"],["crs","⏱️ Cr/s"],["inv","📦 Inventar-Planer"],["prices","🏷️ Preise"],["rec","⭐ Empfehlung"],["data","💾 Daten"]];
+const TABS = [["trade","💱 Handel"],["ship","🛠️ Schiffe & Fitting"],["make","🏭 Herstellen"],["crs","⏱️ Cr/s"],["inv","📦 Inventar-Planer"],["val","💰 Verkaufswert"],["prices","🏷️ Preise"],["rec","⭐ Empfehlung"],["data","💾 Daten"]];
 const CATS = ["Erz","Zwischenprodukt","Endprodukt","Treibstoff"];
 const nf = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 2});
 const fmt = n => nf.format(n), money = n => fmt(n) + " Cr";

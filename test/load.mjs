@@ -13,7 +13,7 @@ const sources = files.map(f => [f, readFileSync(new URL(f, root), 'utf8')]);
 const EXPORTS = ['parseNum', 'numOf', 'ocrNums', 'parseData', 'outPerPass', 'outsOf', 'pickRecipe',
   'expand', 'newAcc', 'cheapest', 'recCost', 'simplex', 'planInv', 'lev', 'DATA_VER', 'REF', 'ui',
   'HULLS', 'MODS', 'MOD', 'hullOf', 'emptyFit', 'stdFit', 'cleanFit', 'fitStats', 'fitScore', 'roleOff', 'optimize', 'fitCost', 'relevant', 'SLOTS', 'RECS', 'ymode', 'sanitize',
-  'MINP', 'sellPct', 'sellEst', 'sellRev', 'calibDepth', 'depth', 'price', 'best', 'invPrice', 'tradeRows', 'save'];
+  'MINP', 'sellPct', 'sellEst', 'sellRev', 'calibDepth', 'depth', 'price', 'best', 'invPrice', 'tradeRows', 'save', 'valueInv'];
 
 export function load() {
   const store = new Map();
