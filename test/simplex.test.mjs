@@ -78,3 +78,22 @@ test('planInv with a time value: infinite = sell everything, options trade time 
   }
   assert.ok(Math.abs(os[os.length - 1].total - max.total) <= Math.max(1, max.total * 0.01));
 });
+
+test('simPlan: factory and refinery run in parallel with 3 slots each, precursors first', () => {
+  app.state = app.defaults();
+  const R = (where, secs, ing, out) => ({where, secs, ing, outs: [{good: out, qty: 1}]});
+  const a = R('Fabrik', 10, [{good: 'Eisen', qty: 1}], 'Träger'), b = R('Raffinerie', 10, [{good: 'Nickel', qty: 1}], 'Kohlenstoff');
+  /* 6 Durchgänge je Anlage, 3 Plätze: 2 Runden à 10 s, beide Anlagen gleichzeitig */
+  let s = app.simPlan([{r: a, k: 6}, {r: b, k: 6}], {Eisen: 6, Nickel: 6});
+  assert.equal(s.time, 20);
+  app.state.settings.slots = {Fabrik: 1};
+  s = app.simPlan([{r: a, k: 6}, {r: b, k: 6}], {Eisen: 6, Nickel: 6});
+  assert.equal(s.time, 60);
+  /* Kette: Raffinerie liefert, Fabrik wartet auf das Vorprodukt */
+  app.state.settings.slots = {};
+  const c = R('Fabrik', 5, [{good: 'Kohlenstoff', qty: 1}], 'Düsen');
+  s = app.simPlan([{r: b, k: 3}, {r: c, k: 3}], {Nickel: 3});
+  assert.equal(s.time, 15);
+  const p = app.planInv(0);
+  assert.ok(p.seq >= p.time);
+});

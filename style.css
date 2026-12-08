@@ -127,3 +127,5 @@ details.sub-fold{margin-top:8px}details.sub-fold>summary{cursor:pointer;padding:
 table.plan td{white-space:normal;vertical-align:top}table.plan td:nth-child(5){min-width:260px}
 table.plan tr.done td{opacity:.45}table.plan tr.done td:first-child{opacity:1}
 table.plan input[type=checkbox]{min-height:0;width:20px;height:20px}
+.kpi b small{display:block;font-size:.75rem;font-weight:400;color:var(--mut);margin-top:2px}
+.slots{gap:6px 14px;margin:2px 0 8px}.slots .chk{font-size:.85rem!important}.slots input{width:52px;height:32px;min-height:32px;padding:2px 6px;text-align:center}
