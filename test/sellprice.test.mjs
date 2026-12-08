@@ -117,14 +117,29 @@ test('planInv with recipes stays consistent with discounted selling', () => {
   assert.ok(p.total >= p.base * 0.99, `processing should not lose money: ${p.total} vs ${p.base}`);
 });
 
-test('trade route profit per load uses the discounted average sell price', () => {
+test('trade route: best quantity and largest profitable quantity follow the market formula on both sides', () => {
   app.state = app.defaults();
   const now = Date.now();
   app.state.prices['Eisen|tau'] = {buy: 100, ts: now};
   app.state.prices['Eisen|pro'] = {sell: 180, ts: now};
   app.state.settings.cargo = 150;
   const r = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'pro');
-  const units = Math.floor(150 / r.g.vol);
-  close(r.load, app.sellRev('Eisen', 180, units).rev - 100 * units);
-  assert.ok(r.load < (180 - 100) * units);
+  const cap = Math.floor(150 / r.g.vol), N = app.nstock('Eisen'), a = N + 3;
+  /* unabhängig nachrechnen: Stück für Stück */
+  let P = 0, best = 0, bestP = 0, max = 0;
+  const D = app.depth('Eisen', 180);
+  for (let k = 0; k < Math.min(cap, N, Math.floor(D)); k++) {
+    P += 180 * Math.sqrt(a / (a + k)) - 100 * Math.sqrt(a / (a - k));
+    if (P > bestP) { bestP = P; best = k + 1; }
+    if (P >= 0) max = k + 1;
+  }
+  assert.equal(r.units, best);
+  close(r.load, bestP);
+  assert.equal(r.max, max);
+  assert.ok(r.max >= r.units && r.units > 0 && r.units <= N);
+  /* Mengenabschlag aus: alles einladen, linear */
+  app.state.settings.qtyOff = true;
+  const r2 = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'pro');
+  assert.equal(r2.units, cap);
+  close(r2.load, 80 * cap);
 });

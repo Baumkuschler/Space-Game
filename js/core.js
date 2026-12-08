@@ -114,6 +114,31 @@ function sellRev(g, p0, q) {
   const rev = p0 * sqSum(a, s);
   return {rev, sold: s, avg: rev / s, last: p0 * Math.sqrt(a / (a + Math.max(0, s - 1)))};
 }
+/* Kaufen senkt den Lagerbestand um 1 je Stück, der Preis steigt mit derselben Formel (Kauf und Verkauf bewegen sich
+   gemeinsam, docs/marktmessung.md): Preis des k-ten gekauften Stücks = Startpreis × √(a ÷ (a − k)), a = Normalbestand + 3.
+   Mehr als der Bestand (Normalbestand) ist nicht zu haben. Annahme: die Station steht beim Kauf auf Normalbestand. */
+const buyPrice = (g, b0, k) => qtyOn() ? b0 * Math.sqrt((nstock(g) + A_OFF) / (nstock(g) + A_OFF - k)) : b0;
+const buyMax = g => qtyOn() ? Math.floor(nstock(g)) : Infinity;
+/* Beste Menge für eine Handelsroute: kaufen zu b0 (steigt), verkaufen zu s0 (fällt), höchstens cap Stück.
+   best = Menge mit dem höchsten Gewinn, max = größte Menge, bei der die Fahrt insgesamt noch Gewinn bringt. */
+function tradeQty(g, b0, s0, cap) {
+  const lim = Math.min(cap, buyMax(g), qtyOn() ? Math.floor(depth(g, s0)) : Infinity);
+  const why = lim === cap ? 'Frachtraum' : lim === buyMax(g) ? 'Lager der Kaufstation leer' : 'Verkaufsmarkt voll';
+  const res = {best: 0, bestP: 0, max: 0, lim, why, maxWhy: why, cost: 0, rev: 0};
+  if (!(b0 > 0) || !(s0 > 0) || !(lim > 0)) return res;
+  if (!qtyOn()) { const m = s0 - b0; if (m > 0) Object.assign(res, {best: lim, bestP: m * lim, max: lim, cost: b0 * lim, rev: s0 * lim}); res.maxWhy = why; return res; }
+  const a = nstock(g) + A_OFF;
+  let P = 0, cost = 0, rev = 0;
+  for (let k = 0; k < lim; k++) {
+    const b = buyPrice(g, b0, k), s = MINP[g] ? s0 * Math.sqrt(a / (a + k)) : s0;
+    P += s - b; cost += b; rev += s;
+    if (P > res.bestP + 1e-9) Object.assign(res, {best: k + 1, bestP: P, cost, rev});
+    if (P >= 0) res.max = k + 1; else if (s - b < 0) break;
+  }
+  res.maxWhy = res.max >= lim ? why : 'danach Verlust';
+  if (res.best < lim && res.best > 0) res.why = 'mehr senkt den Gewinn';
+  return res;
+}
 /* Portion je Verkauf: so viele Stück, dass das letzte höchstens loss (0..1) unter dem Startpreis liegt.
    loss ≥ 1 = alles, was der Markt nimmt. */
 function sellBatch(g, p0, loss) {
