@@ -46,7 +46,7 @@ function renderData() {
 }
 
 /* ---- Rendern ---- */
-const R = {trade:renderTrade, ship:renderShip, make:renderMake, crs:renderCrs, inv:renderInv, prices:renderPrices, rec:renderRec, data:renderData};
+const R = {trade:renderTrade, ship:renderShip, make:renderMake, crs:renderCrs, inv:renderInv, val:renderVal, prices:renderPrices, rec:renderRec, data:renderData};
 function render(skip) {
   sanitizeUi(); recCache = null;
   const tabs = document.getElementById("tabs");
@@ -94,6 +94,9 @@ document.addEventListener("click", e => {
   if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
+  if (a === 'valAdd') return valAdd();
+  if (a === 'valDel') { delete state.val[t.dataset.id]; delete ui.valNote[t.dataset.id]; save(); render(); return; }
+  if (a === 'valClear') { state.val = {}; ui.valNote = {}; ui.valMsg = ''; save(); render(); return; }
   if (a === 'more') { ui.more[t.dataset.key] = true; render(); return; }
   if (a === 'showAll') { ui.f.pos = false; render(); return; }
   if (a === 'pmore') { ui.plim = Infinity; render(); return; }
@@ -180,6 +183,7 @@ document.addEventListener("change", e => {
     return;
   }
   if (d.ocr !== undefined || d.ocrSt !== undefined || d.ocrOrd !== undefined) { ocrEdit(t); return; }
+  if (d.val !== undefined) { valEdit(t); render(); return; }
   if (d.inv !== undefined || d.base !== undefined || d.invset !== undefined || d.invwh !== undefined) { invEdit(t); return; }
   if (d.shslot !== undefined || d.shrun !== undefined || d.shset !== undefined) { shipChange(t); return; }
   if (d.crs !== undefined) { ui.crs[d.crs] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
