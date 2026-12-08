@@ -9,10 +9,10 @@ prices are placeholders that you can edit in the app.
 
 ## How to run
 
-It is a single HTML file with no build step and no install.
+No build step and no install.
 
-1. Download or clone this repository.
-2. Open `index.html` in a browser.
+1. Download or clone this repository (the whole folder, not just `index.html`).
+2. Open `index.html` in a browser, for example by double-clicking it.
 
 That's it. Everything you enter is saved in your browser's `localStorage`, so it stays on that
 device and that browser. To move your data, use **Daten → Export** and **Import** (JSON).
@@ -44,12 +44,12 @@ the inventory planner) has tests that run in Node.js 18 or newer, with no depend
 npm test
 ```
 
-The tests load the `<script>` from `index.html` into a sandbox with a stubbed DOM, so they test the
-same code the browser runs. See [`test/load.mjs`](test/load.mjs).
+The tests run the files from `js/` in the order `index.html` lists them, in a sandbox with a stubbed
+DOM, so they test the same code the browser runs. See [`test/load.mjs`](test/load.mjs).
 
 ## Fitting model
 
-Ship and module values are in `HULLS` and `MODS_TXT` in the script (source: fan wiki ship pages,
+Ship and module values are in `HULLS` and `MODS_TXT` in `js/fitting.js` (source: fan wiki ship pages,
 module comparison and "Energie an Bord", game version 0.6.1-alpha). The rules:
 
 - Kabelbaum: `(Grundlast + running consumers) × (1 + loss)` must fit the throughput (loss 8 % tier I, 5 % tier II).
@@ -62,14 +62,40 @@ uses a local search (single and pair swaps, soft penalties, restarts). The tests
 
 ## Updating game data
 
-Recipes live in two text blocks near the top of the script:
+Recipes live in two text blocks in `js/data.js`:
 
 - `DATA`: single-output recipes, one per line:
   `Ergebnis[#Variante]|Ort|Sekunden|Ausbeute|Gebühr|Zutat:Menge,…`
 - `DATA2`: smelting recipes with several outputs:
   `Name|Sekunden|Gebühr|Zutat:Menge|Ergebnis:Menge,…`
 
-Base prices are in `REF`. After changing the built-in data, raise `DATA_VER` so saved browsers
+Base prices are in `REF` (`js/core.js`). After changing the built-in data, raise `DATA_VER` so saved browsers
 pick up the new recipes (custom recipes are kept).
 
-`loadMarketData()` is a placeholder for a live price feed. It currently returns the saved prices.
+`loadMarketData()` (`js/state.js`) is a placeholder for a live price feed. It currently returns the saved prices.
+
+## Code layout
+
+`index.html` holds only the page skeleton. Styles are in `style.css`, the code in `js/`, loaded as
+plain `<script>` tags in this order (they share one global scope, so later files use what earlier
+ones define):
+
+| File | Contents |
+| --- | --- |
+| `js/data.js` | Stations, recipes (`DATA`, `DATA2`), volumes, default state |
+| `js/state.js` | State, saving in the browser, price import |
+| `js/core.js` | Helpers, reference prices, sell-price model, checks, keyboard |
+| `js/trade.js` | Handel tab |
+| `js/make.js` | Herstellen tab: chain analysis, yield, recipe costs, smelting |
+| `js/ocr.js` | Reading prices from a screenshot |
+| `js/inventory.js` | Inventar-Planer: simplex, production plan, inventory OCR |
+| `js/crs.js` | Cr/s tab and production chain detail |
+| `js/prices.js` | Preise and Empfehlung tabs |
+| `js/fitting.js` | Ship and module data, fitting balance, optimizer |
+| `js/ship-ui.js` | Schiffe & Fitting tab |
+| `js/app.js` | Quick search, Daten tab, rendering, event handlers |
+| `js/main.js` | Start-up |
+
+They are classic scripts rather than ES modules on purpose: browsers refuse to load ES modules
+from a file opened by double-click, and this way the app keeps working without a web server.
+A new file goes into `index.html` at the right place in that order.
