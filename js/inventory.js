@@ -1,0 +1,480 @@
+/* Tab Inventar-Planer: Simplex, Produktionsplan, Inventar-OCR */
+"use strict";
+/* ---- Inventar-Planer: maximaler Gewinn aus dem Bestand (lineare Optimierung + ganzzahlige Durchgänge) ---- */
+const ALIAS = {'Kohlenstoff-Chondrit': 'Kohlenstoff-Erz', 'Helium-3-Eis': 'Helium-3-Erz', 'Großes Schrottteil': 'Große Schrottteile'};
+function ocrCands() { return [...state.goods, ...Object.entries(ALIAS).map(([a, t]) => G(t) && {...G(t), name: a}).filter(Boolean)]; }
+ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+ui.invOcr = null; ui.invBusy = false;
+const fmtT = s => s >= 3600 ? fmt(s / 3600) + ' Std' : s >= 60 ? fmt(s / 60) + ' Min' : fmt(s) + ' s';
+/* Verkaufspreis (1. Stück): eigener Wert, sonst je nach Preisbasis der beste eingetragene Verkaufspreis
+   oder der geschätzte Verkaufspreis (Anteil vom Wiki-Grundpreis), zuletzt der Durchschnitt deiner Einträge */
+function invPrice(g) {
+  state.base = state.base || {};
+  if (state.base[g] > 0) return state.base[g];
+  if (ui.inv.pb === 'market') {
+    const v = state.stations.map(s => (state.prices[g + '|' + s.id] || {}).sell).filter(p => p > 0);
+    if (v.length) return Math.max(...v);
+  }
+  if (REF[g]) return sellEst(g);
+  const all = Object.entries(state.prices).filter(([k, p]) => k.startsWith(g + '|') && p.sell > 0).map(([, p]) => p.sell);
+  return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
+}
+/* Simplex (Bland-Regel): max c·x mit A·x ≤ b, x ≥ 0, b ≥ 0 */
+function simplex(c, A, b) {
+  const m = A.length, n = c.length, W = n + m + 1;
+  const T = A.map((row, i) => { const r = new Float64Array(W); r.set(row); r[n + i] = 1; r[W - 1] = b[i]; return r; });
+  const z = new Float64Array(W); for (let j = 0; j < n; j++) z[j] = -c[j];
+  const basis = Array.from({length: m}, (_, i) => n + i);
+  for (let it = 0; it < 20000; it++) {
+    let p = -1; for (let j = 0; j < W - 1; j++) if (z[j] < -1e-9) { p = j; break; }
+    if (p < 0) break;
+    let q = -1, bestR = Infinity;
+    for (let i = 0; i < m; i++) if (T[i][p] > 1e-9) { const r = T[i][W - 1] / T[i][p]; if (r < bestR - 1e-12 || (Math.abs(r - bestR) <= 1e-12 && q >= 0 && basis[i] < basis[q])) { bestR = r; q = i; } }
+    if (q < 0) return null;
+    const pv = T[q][p]; for (let j = 0; j < W; j++) T[q][j] /= pv;
+    for (let i = 0; i < m; i++) if (i !== q && Math.abs(T[i][p]) > 1e-12) { const f = T[i][p]; for (let j = 0; j < W; j++) T[i][j] -= f * T[q][j]; }
+    const f = z[p]; for (let j = 0; j < W; j++) z[j] -= f * T[q][j];
+    basis[q] = p;
+  }
+  const x = new Float64Array(n); basis.forEach((bv, i) => { if (bv < n) x[bv] = T[i][W - 1]; });
+  return x;
+}
+function planInv() {
+  state.inv = state.inv || {}; state.base = state.base || {};
+  const inv = {}, cache = {};
+  for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
+  const pr = g => (g in cache ? cache[g] : (cache[g] = invPrice(g)));
+  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
+  const avail = new Set(Object.keys(inv)), use = [];
+  for (let grew = true; grew;) { grew = false; for (const r of [...pool]) if (r.ing.every(i => avail.has(i.good))) { pool.delete(r); use.push(r); outsOf(r).forEach(o => { if (o.qty > 0) avail.add(o.good); }); grew = true; } }
+  const goods = [...avail], gi = Object.fromEntries(goods.map((g, i) => [g, i]));
+  const xr = new Map();
+  if (use.length) {
+    /* Verkauf in Stufen: je Ware bis zu SEG Abschnitte bis zur Markttiefe, jeder mit seinem Durchschnittspreis.
+       Der Erlös ist konkav, daher füllt das LP die teuren Abschnitte zuerst (Mengenabschlag exakt an den Stufengrenzen). */
+    const SEG = 6, tr = [];
+    for (const g of goods) {
+      const p0 = pr(g); if (p0 == null) continue;
+      const D = qtyOn() ? depth(g) : Infinity, lin = !isFinite(D) || !(MINP[g] && MINP[g] < p0);
+      if (lin) { tr.push({g, p: p0, cap: Infinity}); continue; }
+      for (let k = 0; k < SEG; k++) { const a = sellRev(g, p0, D * k / SEG).rev, b = sellRev(g, p0, D * (k + 1) / SEG).rev; tr.push({g, p: (b - a) / (D / SEG), cap: D / SEG}); }
+    }
+    const nv = use.length + tr.length, caps = tr.map((t, k) => [t, k]).filter(([t]) => isFinite(t.cap));
+    const A = [...goods.map(() => new Float64Array(nv)), ...caps.map(() => new Float64Array(nv))];
+    use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
+    tr.forEach((t, k) => { A[gi[t.g]][use.length + k] = 1; });
+    caps.forEach(([, k], i) => { A[goods.length + i][use.length + k] = 1; });
+    const c = [...use.map(r => -(r.fee || 0)), ...tr.map(t => t.p)];
+    const x = simplex(c, A, [...goods.map(g => inv[g] || 0), ...caps.map(([t]) => t.cap)]);
+    if (!x) return {error: true};
+    use.forEach((r, j) => xr.set(r, x[j]));
+  }
+  /* Reihenfolge: Erzeuger vor Verbrauchern */
+  const indeg = new Map(use.map(r => [r, 0])), next = new Map(use.map(r => [r, []]));
+  for (const a of use) for (const b of use) if (a !== b && outsOf(a).some(o => o.qty > 0 && b.ing.some(i => i.good === o.good))) { next.get(a).push(b); indeg.set(b, indeg.get(b) + 1); }
+  const order = [], queue = use.filter(r => !indeg.get(r));
+  while (queue.length) { const r = queue.shift(); order.push(r); for (const b of next.get(r)) { indeg.set(b, indeg.get(b) - 1); if (!indeg.get(b)) queue.push(b); } }
+  use.forEach(r => { if (!order.includes(r)) order.push(r); });
+  /* ganzzahlige Durchgänge anhand des tatsächlichen Bestands */
+  const stock = {...inv}, passes = new Map(), cons = {}, prod = {};
+  const maxK = r => Math.min(...r.ing.map(i => Math.floor((stock[i.good] || 0) / i.qty + 1e-9)));
+  const run = (r, k) => { r.ing.forEach(i => { stock[i.good] -= i.qty * k; cons[i.good] = (cons[i.good] || 0) + i.qty * k; }); outsOf(r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty * k; prod[o.good] = (prod[o.good] || 0) + o.qty * k; }); passes.set(r, (passes.get(r) || 0) + k); };
+  for (const r of order) { const k = Math.min(Math.floor((xr.get(r) || 0) + 1e-6), maxK(r)); if (k > 0) run(r, k); }
+  /* Rundungsreste: vom LP genutzte Rezepte bis zur aufgerundeten LP-Menge auffüllen */
+  for (let n = 0; n < 3; n++) for (const r of order) { const k = Math.min(maxK(r), Math.ceil((xr.get(r) || 0) - 1e-6) - (passes.get(r) || 0)); if (k > 0) run(r, k); }
+  const plan = order.filter(r => passes.get(r)).map(r => ({r, k: passes.get(r)}));
+  const fees = plan.reduce((s, p) => s + p.k * (p.r.fee || 0), 0);
+  const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => { const s = sellRev(g, pr(g), q); return {g, q, p: pr(g), rev: s.rev, avg: s.avg, last: s.last, left: q - s.sold}; }).sort((a, b) => (b.rev || 0) - (a.rev || 0));
+  const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
+  const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
+  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+}
+/* Inventar-Screenshot auslesen */
+async function ocrText(blob) {
+  const T = await loadTess();
+  let img = blob;
+  try { const bmp = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bmp.width * 2; c.height = bmp.height * 2; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); img = c; } catch (e) {}
+  const logger = m => { const el = document.getElementById('inv-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+  const res = await Promise.race([T.recognize(img, 'deu', {logger}), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))]);
+  return res.data.text;
+}
+function invParse(text) {
+  const acc = {};
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const m = matchGood(line);
+    if (!m) continue;
+    let nums = ocrNums(line.slice(m.end));
+    if (!nums.length) nums = ocrNums(line.slice(0, m.start));
+    const q = nums.length ? Math.round(nums[0]) : 0;
+    if (q > 0) acc[m.g.id] = (acc[m.g.id] || 0) + q;
+  }
+  return Object.entries(acc).map(([good, qty]) => ({good, qty, on: true}));
+}
+/* ---- Raster-Inventar: Vorverarbeitung, Wort-Boxen, Zuordnung Name ↔ Menge darüber ---- */
+ui.invLog = []; ui.invRaw = ''; ui.invWords = ''; ui.invNote = {}; ui.invMsg = '';
+const invLog = m => { ui.invLog.push(new Date().toLocaleTimeString('de-DE') + '  ' + m); };
+/* Skalieren (2–3×), Graustufen, invertieren, Kontrast erhöhen */
+async function prepImage(blob) {
+  const bmp = await createImageBitmap(blob), f = Math.max(1, Math.min(3, 5000 / Math.max(bmp.width, bmp.height)));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+  const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  const im = ctx.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const g = 255 - (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, (g - 128) * 2.2 + 128)); }
+  ctx.putImageData(im, 0, 0);
+  return {c, f, w: bmp.width, h: bmp.height};
+}
+function ocrWords(d) {
+  if (d.words && d.words.length) return d.words;
+  const out = []; (d.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(w => out.push(w)))));
+  return out;
+}
+const wnorm = s => s.toLowerCase().replace(/[\u0131\u00ed\u00ec\u00ee\u00ef]/g, 'i').replace(/[^a-zäöüß0-9]/g, '').replace(/[1l]/g, 'i').replace(/0/g, 'o');
+function numOf(t) {
+  t = t.replace(/^[^\dOolI|]+|[^\dOolI|]+$/g, '');
+  if (!t || !/\d/.test(t.replace(/[OolI|.,]/g, ''))) return null;
+  const s = t.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1');
+  if (!/^[\d.,]+$/.test(s)) return null;
+  const q = parseInt(s.replace(/[.,]/g, ''), 10);
+  return q > 0 ? q : null;
+}
+function gridParse(words) {
+  const W = words.filter(w => w && w.text && w.text.trim() && w.bbox).map(w => { const b = w.bbox; return {t: w.text.trim(), conf: w.confidence || 0, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0}; });
+  ui.invWords = W.slice(0, 200).map(w => w.t + ' · ' + Math.round(w.conf) + ' · ' + Math.round(w.cx) + ',' + Math.round(w.cy)).join('\n');
+  if (!W.length) return [];
+  const hs = W.map(w => w.h).sort((a, b) => a - b), mh = hs[Math.floor(hs.length / 2)] || 20, rows = [];
+  [...W].sort((a, b) => a.cy - b.cy).forEach(w => { const r = rows.find(r => Math.abs(r.cy - w.cy) < mh * 0.6); if (r) { r.w.push(w); r.cy = r.w.reduce((s, x) => s + x.cy, 0) / r.w.length; } else rows.push({cy: w.cy, w: [w]}); });
+  rows.forEach(r => r.w.sort((a, b) => a.x0 - b.x0));
+  const cands = ocrCands().map(g => ({g, n: wnorm(g.name)})).filter(c => c.n.length >= 3), found = [];
+  for (const r of rows) for (let i = 0; i < r.w.length; i++) {
+    let txt = '';
+    for (let j = i; j < Math.min(r.w.length, i + 4); j++) {
+      if (j > i && r.w[j].x0 - r.w[j - 1].x1 > mh) break;
+      txt += r.w[j].t;
+      const n = wnorm(txt);
+      if (n.length < 3) continue;
+      for (const c of cands) {
+        if (Math.abs(c.n.length - n.length) > 2) continue;
+        const d = lev(c.n, n);
+        if (d <= Math.floor(c.n.length * 0.25)) found.push({g: c.g, d, len: c.n.length, ws: r.w.slice(i, j + 1)});
+      }
+    }
+  }
+  found.sort((a, b) => b.len - a.len || a.d - b.d || b.ws.length - a.ws.length);
+  const used = new Set(), names = [];
+  for (const m of found) {
+    if (m.ws.some(w => used.has(w))) continue;
+    m.ws.forEach(w => used.add(w));
+    m.raw = m.ws.map(w => w.t).join(' '); m.x0 = Math.min(...m.ws.map(w => w.x0)); m.x1 = Math.max(...m.ws.map(w => w.x1)); m.y0 = Math.min(...m.ws.map(w => w.y0)); m.y1 = Math.max(...m.ws.map(w => w.y1));
+    m.cx = (m.x0 + m.x1) / 2; m.cy = (m.y0 + m.y1) / 2; names.push(m);
+  }
+  const nums = W.filter(w => !used.has(w)).map(w => ({w, q: numOf(w.t)})).filter(x => x.q);
+  const dxs = [];
+  for (const a of names) { let bd = Infinity; for (const b of names) if (b !== a && Math.abs(b.cy - a.cy) < mh && b.cx > a.cx) bd = Math.min(bd, b.cx - a.cx); if (bd < Infinity) dxs.push(bd); }
+  dxs.sort((a, b) => a - b);
+  const pitch = dxs.length ? dxs[Math.floor(dxs.length / 2)] : (names.length ? 1.5 * Math.max(...names.map(n => n.x1 - n.x0)) : 100);
+  const pairs = [];
+  for (const m of names) for (const n of nums) {
+    const dy = m.y0 - n.w.y1, dx = Math.abs(n.w.cx - m.cx);
+    if (n.w.cy < m.cy && dy > -mh * 0.5 && dy < pitch * 1.4 && dx < pitch * 0.65) pairs.push({m, n, s: dy / pitch + 0.8 * dx / pitch});
+  }
+  pairs.sort((a, b) => a.s - b.s);
+  const um = new Set(), un = new Set();
+  for (const p of pairs) if (!um.has(p.m) && !un.has(p.n)) { um.add(p.m); un.add(p.n); p.m.q = p.n.q; p.m.nraw = p.n.w.t; }
+  invLog(W.length + ' Wörter, ' + rows.length + ' Zeilen, ' + names.length + ' Namen, ' + nums.length + ' Zahlen, Kachelabstand ≈ ' + Math.round(pitch) + ' px');
+  const acc = {};
+  for (const m of names) {
+    const e = acc[m.g.id] || (acc[m.g.id] = {good: m.g.id, qty: 0, on: true, note: ''});
+    if (m.q) e.qty += m.q; else { e.qty += 1; e.note = 'Menge nicht erkannt (1 angenommen)'; }
+    invLog('✔ ' + m.g.name + ' ← „' + m.raw + '“, Menge ' + (m.q ? m.q + ' („' + m.nraw + '“)' : 'nicht gefunden'));
+  }
+  return Object.values(acc);
+}
+/* ---- Kachel-Inventar: Namen und Mengen ausschneiden, vergr\u00f6\u00dfern und einzeln lesen ---- */
+function gGray(d, n) { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; return g; }
+/* Zeilenb\u00e4nder: Bereiche, in denen helle Pixel liegen (Icons = hohe B\u00e4nder, Namen = flache B\u00e4nder darunter) */
+function gBands(g, W, H, T) {
+  const out = []; let s = -1;
+  for (let y = 0; y <= H; y++) {
+    let c = 0; if (y < H) for (let x = 0; x < W; x++) if (g[y * W + x] > T) c++;
+    if (c > 2 && s < 0) s = y;
+    else if (c <= 2 && s >= 0) { if (out.length && s - 1 - out[out.length - 1][1] <= 2 && false) {} out.push([s, y - 1]); s = -1; }
+  }
+  const m = []; for (const b of out) { if (m.length && b[0] - m[m.length - 1][1] <= 3) m[m.length - 1][1] = b[1]; else m.push([...b]); }
+  return m;
+}
+function gColRuns(g, W, y0, y1, T, gap) {
+  const runs = []; let s = -1, p = -1;
+  for (let x = 0; x < W; x++) {
+    let on = false; for (let y = y0; y <= y1 && !on; y++) if (g[y * W + x] > T) on = true;
+    if (!on) continue;
+    if (s < 0) { s = p = x; } else if (x - p > gap) { runs.push([s, p]); s = p = x; } else p = x;
+  }
+  if (s >= 0) runs.push([s, p]);
+  return runs.filter(r => r[1] - r[0] >= 5);
+}
+/* Ausschnitt: Kontrast strecken, invertieren (dunkle Schrift auf hell), bilinear vergr\u00f6\u00dfern, Rand; bin = schwarz/wei\u00df */
+function gCrop(g, W, H, x0, y0, x1, y1, s, bin) {
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, v = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = g[(y0 + y) * W + x0 + x];
+  const so = Float32Array.from(v).sort(), lo = so[Math.floor(so.length * 0.02)], hi = so[Math.min(so.length - 1, Math.floor(so.length * 0.995))], rg = Math.max(1, hi - lo);
+  const pad = Math.round(s * 3), ow = w * s + 2 * pad, oh = h * s + 2 * pad, out = new Uint8ClampedArray(ow * oh).fill(255);
+  const at = (x, y) => Math.min(1, Math.max(0, (v[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))] - lo) / rg));
+  const cw = t => { t = Math.abs(t); return t < 1 ? 1.5 * t * t * t - 2.5 * t * t + 1 : t < 2 ? -0.5 * t * t * t + 2.5 * t * t - 4 * t + 2 : 0; };
+  for (let Y = 0; Y < h * s; Y++) for (let X = 0; X < w * s; X++) {
+    const fx = (X + 0.5) / s - 0.5, fy = (Y + 0.5) / s - 0.5, ix = Math.floor(fx), iy = Math.floor(fy);
+    let n = 0;
+    for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) n += at(ix + i, iy + j) * cw(fx - (ix + i)) * cw(fy - (iy + j));
+    n = Math.min(1, Math.max(0, n));
+    let val = 255 - n * 255; if (bin) val = val >= 140 ? 255 : 0;
+    out[(Y + pad) * ow + X + pad] = val;
+  }
+  return {data: out, w: ow, h: oh};
+}
+/* Name \u2192 Ware (auch abgeschnittene Namen wie \u201eKohlenstoff-Chond\u201c) */
+function gMatch(txt) {
+  const n = wnorm(txt || ''); if (n.length < 3) return null;
+  let best = null;
+  for (const c of ocrCands()) {
+    const cn = wnorm(c.name); if (cn.length < 3) continue;
+    let d = Math.abs(cn.length - n.length) <= 3 ? lev(cn, n) : 99;
+    if (n.length >= 7 && n.length < cn.length) d = Math.min(d, lev(cn.slice(0, n.length), n) + 1);
+    if (d <= Math.floor(Math.max(cn.length, n.length) * 0.25) && (!best || d < best.d || (d === best.d && cn.length > best.len))) best = {g: c, d, len: cn.length};
+  }
+  return best;
+}
+/* Mengen-Badge: einfarbig dunkles Rechteck unten rechts im Icon. Sucht die gleichf\u00f6rmige dunkle Fl\u00e4che oberhalb des Namens
+   und liefert ihr Rechteck samt Farbe, damit nur die Ziffern (ohne Icon-Pixel daneben) gelesen werden. */
+function gBadge(d, W, H, cx, top, h) {
+  const rx0 = Math.max(0, Math.round(cx - 5.5 * h)), rx1 = Math.min(W - 1, Math.round(cx + 6.5 * h)), ry0 = Math.max(0, Math.round(top - 4.5 * h)), ry1 = Math.max(0, top - 1);
+  const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1; if (rw < 4 || rh < 4) return null;
+  const N = rw * rh, P = i => 4 * ((ry0 + Math.floor(i / rw)) * W + rx0 + i % rw);
+  const L = new Float32Array(N); for (let i = 0; i < N; i++) { const q = P(i); L[i] = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]; }
+  const order = Array.from({length: N}, (_, i) => i).filter(i => L[i] <= 28).sort((a, b) => L[a] - L[b]);
+  const done = new Uint8Array(N), gap = Math.max(1, Math.round(h * 0.2)), tol = 9;
+  let best = null, tries = 0;
+  for (const seed of order) {
+    if (done[seed] || ++tries > 300) continue;
+    const q0 = P(seed), col = [d[q0], d[q0 + 1], d[q0 + 2]], M = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { const q = P(i); if (Math.abs(d[q] - col[0]) <= tol && Math.abs(d[q + 1] - col[1]) <= tol && Math.abs(d[q + 2] - col[2]) <= tol) M[i] = 1; }
+    /* L\u00fccken bis gap px schlie\u00dfen (Unsch\u00e4rfe um die Ziffern trennt sonst das Badge) */
+    const C = Uint8Array.from(M);
+    for (let y = 0; y < rh; y++) { let last = -1; for (let x = 0; x < rw; x++) if (M[y * rw + x]) { if (last >= 0 && x - last > 1 && x - last <= gap + 1) for (let k = last + 1; k < x; k++) C[y * rw + k] = 1; last = x; } }
+    for (let x = 0; x < rw; x++) { let last = -1; for (let y = 0; y < rh; y++) if (M[y * rw + x]) { if (last >= 0 && y - last > 1 && y - last <= gap + 1) for (let k = last + 1; k < y; k++) C[k * rw + x] = 1; last = y; } }
+    const st = [seed], comp = []; const seen = new Uint8Array(N); seen[seed] = 1;
+    let x0 = rw, x1 = -1, y0 = rh, y1 = -1;
+    while (st.length) {
+      const k = st.pop(), x = k % rw, y = (k - x) / rw; comp.push(k);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const nk of [x + 1 < rw ? k + 1 : -1, x > 0 ? k - 1 : -1, y + 1 < rh ? k + rw : -1, y > 0 ? k - rw : -1]) if (nk >= 0 && !seen[nk] && C[nk]) { seen[nk] = 1; st.push(nk); }
+    }
+    comp.forEach(k => { if (M[k]) done[k] = 1; });
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = comp.length / (bw * bh);
+    if (bw < 0.9 * h || bw > 9 * h || bh < 0.9 * h || bh > 3.2 * h || fill < 0.4 || bw < bh * 0.6) continue;
+    /* Ziffern im Inneren: deutlich hellere Pixel im Rechteck. Ohne sie ist es Hintergrund. */
+    let ink = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L[y * rw + x] > L[seed] + 45) ink++;
+    if (ink < bw * bh * 0.04) continue;
+    /* Badge = dunkelste solche Fl\u00e4che (Icon-Hintergr\u00fcnde sind heller) */
+    const sc = -L[seed] * 1000 + comp.length;
+    if (!best || sc > best.sc) { const ls = comp.filter(k => M[k]).map(k => L[k]).sort((a, b) => a - b); best = {sc, x0, x1, y0, y1, col, L: ls[Math.floor(ls.length * 0.7)]}; }
+  }
+  if (!best) return null;
+  /* Links/rechts nachf\u00fchren: Badge-Spalten sind in den Randzeilen oben und unten dunkel (Ziffern liegen dazwischen).
+     Erweitern nur bei fast gleicher Helligkeit, sonst l\u00e4uft es in den dunklen Hintergrund neben dem Icon. */
+  const b = best, rows = [b.y0, b.y0 + 1, b.y1 - 1, b.y1], dkT = t => x => rows.filter(y => L[y * rw + x] <= b.L + t).length >= 2, dk = dkT(18), dx = x => L[b.y0 * rw + x] <= b.L + 8 && L[b.y1 * rw + x] <= b.L + 8, g2 = Math.max(gap, Math.round(0.8 * h));
+  while (b.x0 < b.x1 && !dk(b.x0)) b.x0++;
+  while (b.x1 > b.x0 && !dk(b.x1)) b.x1--;
+  for (let x = b.x0 - 1, miss = 0; x >= 0 && miss <= g2; x--) if (dx(x)) { b.x0 = x; miss = 0; } else miss++;
+  /* Rechts endet das Badge am Icon-Rahmen: eine helle senkrechte Linie oberhalb des Badges */
+  const ya = Math.max(0, Math.round(b.y0 + ry0 - 6 * h)), yb = b.y0 + ry0 - 1, lumAt = (x, y) => { const q = 4 * (y * W + x); return 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]; };
+  if (yb - ya >= 3) for (let x = b.x1 + 1; x < rw && x - b.x0 < 9 * h; x++) {
+    let n = 0; for (let y = ya; y <= yb; y++) if (lumAt(x + rx0, y) > 90) n++;
+    if (n >= (yb - ya + 1) * 0.9) { b.x1 = Math.max(b.x1, x - 1); break; }
+  }
+  return {x0: b.x0 + rx0, x1: b.x1 + rx0, y0: b.y0 + ry0, y1: b.y1 + ry0, col: b.col};
+}
+/* Tinte im Badge = Farbabstand zur Badge-Farbe (Ziffern hell auf dunkel, auch mit farbigen Kantenpixeln) */
+function gInk(d, W, H, bx) {
+  const g = new Float32Array(W * H), [r, gg, b] = bx.col;
+  for (let y = bx.y0; y <= bx.y1; y++) for (let x = bx.x0; x <= bx.x1; x++) { const q = 4 * (y * W + x); g[y * W + x] = Math.max(Math.abs(d[q] - r), Math.abs(d[q + 1] - gg), Math.abs(d[q + 2] - b)); }
+  return g;
+}
+/* Gelesene Menge pr\u00fcfen: \u201e1.818\u201c oder \u201e1818\u201c, aber nicht \u201e1.18\u201c */
+function qtyOf(txt) {
+  txt = (txt || '').replace(/[^\d.,]/g, '').replace(/,/g, '.').replace(/^\.+|\.+$/g, '');
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(txt)) return null;
+  const q = parseInt(txt.replace(/\./g, ''), 10);
+  return q > 0 ? q : null;
+}
+/* ocr(img, art) liest einen Ausschnitt: art 'name' oder 'zahl'. Gibt Zeilen mit Name, Menge und Roh-Lesungen zur\u00fcck. */
+async function gridCropParse(rgba, W, H, ocr, log) {
+  const g = gGray(rgba, W * H), srt = Float32Array.from(g.filter((_, i) => i % 7 === 0)).sort(), p99 = srt[Math.floor(srt.length * 0.99)] || 200;
+  const T = Math.max(55, Math.min(110, p99 * 0.38)), bands = gBands(g, W, H, T);
+  const maxH = Math.max(0, ...bands.map(b => b[1] - b[0] + 1));
+  const tall = bands.filter(b => b[1] - b[0] + 1 >= maxH * 0.5), tiles = [];
+  for (const nb of bands) {
+    const h = nb[1] - nb[0] + 1;
+    if (h < 4 || h > maxH * 0.3) continue;
+    const up = tall.filter(t => t[1] < nb[0]).pop();
+    if (!up || nb[0] - up[1] > (up[1] - up[0] + 1) * 0.6) continue;
+    for (const r of gColRuns(g, W, nb[0] - 1, nb[1] + 1, T, Math.round(1.25 * h) + 1)) tiles.push({x0: r[0], x1: r[1], y0: nb[0], y1: nb[1], h});
+  }
+  log(bands.length + ' B\u00e4nder, ' + tiles.length + ' Kacheln gefunden (Schwelle ' + Math.round(T) + ')');
+  const rows = [];
+  for (const t of tiles) {
+    const sc = Math.max(4, Math.min(10, Math.round(48 / t.h)));
+    const reads = [];
+    for (const bin of [false, true]) reads.push(await ocr(gCrop(g, W, H, t.x0 - 3, t.y0 - 2, t.x1 + 3, t.y1 + 3, sc, bin), 'name'));
+    let m = null, raw = '';
+    reads.forEach(r => { const x = gMatch(r); if (x && (!m || x.d < m.d)) { m = x; raw = r; } });
+    if (!m) { log('? Kachel bei x=' + t.x0 + ': Name nicht erkannt (\u201e' + reads.join('\u201c / \u201e') + '\u201c)'); continue; }
+    const cx = (t.x0 + t.x1) / 2, votes = {}, tried = [], bx = gBadge(rgba, W, H, cx, t.y0, t.h);
+    const vote = (txt, w) => { tried.push(txt); const q = qtyOf(txt); if (q) votes[q] = (votes[q] || 0) + w; };
+    if (bx) {
+      /* Nur das Badge lesen: Farbabstand als Tinte, 1 px Rand nach innen (Rahmen\u00fcberlappung) */
+      const ink = gInk(rgba, W, H, bx), bh = bx.y1 - bx.y0 + 1;
+      for (const k of [3, 4, 5, 6]) for (const bin of [false, true]) {
+        const s2 = Math.max(2, Math.round(k * 12 / bh));
+        vote((await ocr(gCrop(ink, W, H, bx.x0, bx.y0, bx.x1, bx.y1, s2, bin), 'zahl')).replace(/\s+/g, ''), 1);
+      }
+    }
+    if (!bx || !Object.keys(votes).length) for (const [da, db] of [[0, 0], [-1, 0], [0, -1]]) for (const s2b of [6, 8, 10, 12]) {
+      const s2 = Math.max(2, Math.round(s2b * 7 / t.h));
+      vote((await ocr(gCrop(g, W, H, Math.round(cx - 1.2 * t.h), Math.round(t.y0 - 2.9 * t.h) + da, Math.round(cx + 4.6 * t.h), Math.round(t.y0 - 1.75 * t.h) + db, s2, false), 'zahl')).replace(/\s+/g, ''), 1);
+    }
+    const top = Object.entries(votes).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0];
+    log('\u2714 ' + m.g.name + ' \u2190 \u201e' + raw + '\u201c' + (bx ? ' [Badge ' + (bx.x1 - bx.x0 + 1) + '\u00d7' + (bx.y1 - bx.y0 + 1) + ' px]' : ' [kein Badge]') + ', Menge ' + (top ? top[0] + ' (' + top[1] + '/' + tried.length + ' Lesungen: ' + tried.join(' | ') + ')' : 'nicht lesbar (' + tried.join(' | ') + ')'));
+    const total = Object.values(votes).reduce((a, b) => a + b, 0);
+    rows.push({good: m.g.id, qty: top ? +top[0] : 0, tries: tried, note: top && top[1] >= 4 && top[1] >= total * 0.6 && top[1] >= tried.length * 0.6 ? '' : 'Menge unsicher, bitte pr\u00fcfen'});
+  }
+  return rows;
+}
+
+async function runInvOcr(blob) {
+  ui.invLog = []; ui.invRaw = ''; ui.invWords = ''; ui.invBusy = true; ui.invOcr = null;
+  invLog('Strg+V erkannt: Bild ' + (blob.type || '?') + ', ' + Math.round(blob.size / 1024) + ' KB');
+  render();
+  try {
+    const {c, f, w, h} = await prepImage(blob);
+    invLog('Vorverarbeitung: ' + w + '×' + h + ' px → ' + c.width + '×' + c.height + ' px (Faktor ' + fmt(f) + ', Graustufen, invertiert, Kontrast)');
+    const T = await loadTess();
+    invLog('Tesseract.js geladen');
+    const logger = m => { const el = document.getElementById('inv-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+    const worker = await T.createWorker('deu', 1, {logger});
+    let rows = [], text = '';
+    try {
+      const PSM = T.PSM || {};
+      /* 1. Versuch: jede Kachel einzeln ausschneiden (Name unter dem Icon, Menge im Icon) */
+      try {
+        const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+        const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(bmp, 0, 0);
+        const id = cx.getImageData(0, 0, cv.width, cv.height); let cur = '';
+        const ocrCrop = async (img, art) => {
+          if (cur !== art) { await worker.setParameters({tessedit_pageseg_mode: PSM.SINGLE_LINE ?? '7', tessedit_char_whitelist: art === 'zahl' ? '0123456789.' : ''}); cur = art; }
+          const c2 = document.createElement('canvas'); c2.width = img.w; c2.height = img.h;
+          const x2 = c2.getContext('2d'), im2 = x2.createImageData(img.w, img.h);
+          for (let i = 0; i < img.w * img.h; i++) { im2.data[4 * i] = im2.data[4 * i + 1] = im2.data[4 * i + 2] = img.data[i]; im2.data[4 * i + 3] = 255; }
+          x2.putImageData(im2, 0, 0);
+          return (await worker.recognize(c2)).data.text.trim();
+        };
+        rows = (await gridCropParse(id.data, cv.width, cv.height, ocrCrop, invLog)).map(r => ({good: r.good, qty: r.qty, on: true, note: r.qty ? r.note : 'Menge nicht lesbar'}));
+        text = '(Kachel-Erkennung, Einzelausschnitte)\n';
+        invLog('Kachel-Erkennung: ' + rows.length + ' Items');
+      } catch (e) { invLog('Kachel-Erkennung fehlgeschlagen: ' + (e && e.message || e)); rows = []; }
+      await worker.setParameters({tessedit_char_whitelist: ''});
+      for (const [name, mode] of rows.length ? [] : [['SPARSE_TEXT', PSM.SPARSE_TEXT ?? '11'], ['AUTO', PSM.AUTO ?? '3']]) {
+        await worker.setParameters({tessedit_pageseg_mode: mode, preserve_interword_spaces: '1'});
+        const t0 = Date.now();
+        const d = (await Promise.race([worker.recognize(c), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))])).data, ws = ocrWords(d);
+        invLog('Modus ' + name + ': ' + ws.length + ' Wörter in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+        text += '--- ' + name + ' ---\n' + d.text + '\n';
+        rows = gridParse(ws);
+        if (!rows.length) { rows = invParse(d.text); if (rows.length) invLog('Zeilenbasierte Erkennung: ' + rows.length + ' Items'); }
+        if (rows.length) break;
+        invLog('Keine Items in Modus ' + name);
+      }
+    } finally { await worker.terminate(); }
+    ui.invRaw = text; ui.invBusy = false;
+    const ok = rows.filter(r => r.qty > 0), bad = rows.filter(r => !(r.qty > 0));
+    if (ok.length) {
+      state.inv = {}; ui.invNote = {};
+      ok.forEach(r => { state.inv[r.good] = (state.inv[r.good] || 0) + r.qty; if (r.note) ui.invNote[r.good] = r.note; });
+      ui.invMsg = bad.length ? 'Menge nicht lesbar bei: ' + bad.map(r => G(r.good)?.name || r.good).join(', ') + ' \u2013 bitte unten eintragen.' : '';
+      save(); render();
+      toast(ok.length + ' Positionen erkannt und berechnet' + (bad.length ? ' \u2013 ' + bad.length + ' ohne lesbare Menge' : ''));
+    } else { ui.invMsg = 'Keine Items automatisch erkannt \u2013 bitte unten manuell eintragen.'; render(); toast(ui.invMsg); }
+  } catch (e) {
+    invLog('FEHLER: ' + (e && e.message || e));
+    ui.invBusy = false; render();
+    toast('Texterkennung nicht möglich (' + (e && e.message || e) + '). Datei lokal im Browser öffnen.');
+  }
+}
+function invAdd() {
+  const g = document.getElementById('inv-add-good').value, q = Math.round(parseNum(document.getElementById('inv-add-qty').value) || 0);
+  if (!g || q <= 0) return toast('Bitte Ware und Menge angeben.');
+  state.inv[g] = (state.inv[g] || 0) + q; save(); render();
+}
+function invEdit(t) {
+  const d = t.dataset;
+  if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
+  else if (d.base !== undefined) { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
+  else if (d.invset !== undefined) ui.inv[d.invset] = t.value;
+  else if (d.invwh !== undefined) ui.inv.wh[d.invwh] = t.checked;
+  save(); render();
+}
+const invPriceIn = (g, p) => `<input inputmode="decimal" style="width:110px" data-base="${esc(g)}" value="${state.base[g] ? String(state.base[g]).replace('.', ',') : ''}" placeholder="${p == null ? '\u2013' : fmt(p)}">`;
+const FAC = [['Fabrik', '\ud83c\udfed Fabrik'], ['Raffinerie', '\ud83d\udd25 Raffinerie'], ['Schmelze an Bord', '\ud83d\ude80 Schmelze an Bord'], ['Labor', '\ud83d\udd2c Labor']];
+const cnt = x => x > 1e-9 ? fmt(x) : '<span class="u">\u2013</span>';
+function renderInv() {
+  if (ui.tab !== 'inv') return '';
+  state.inv = state.inv || {}; state.base = state.base || {};
+  const gs = [...state.goods].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">\ud83d\udccb Inventar-Screenshot hier mit Strg + V einf\u00fcgen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und sofort berechnet. Die Texterkennung braucht Internet und l\u00e4uft nur in der lokal ge\u00f6ffneten Datei.</span></div>`;
+  if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen\u2026</div>`;
+  if (ui.invMsg) h += `<div class="hint">${esc(ui.invMsg)}</div>`;
+  h += `<div class="card"><div class="row">${tierBar()}${ySel()}<label>Preisbasis<select data-invset="pb"><option value="sell"${ui.inv.pb !== 'market' ? ' selected' : ''}>Verkaufspreis geschätzt (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Verkaufspreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">${sellNote()} Eigene Werte in den Preisfeldern unten gehen immer vor.</div></div>`;
+  const ids = Object.keys(state.inv).filter(g => G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
+  h += `<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`);
+  h += `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>`;
+  return h + `<div id="inv-results">${invResults()}</div>`;
+}
+/* Ergebnis: wird bei jeder \u00c4nderung des Bestands sofort neu berechnet */
+function invResults() {
+  if (!Object.keys(state.inv).some(g => state.inv[g] > 0 && G(g))) return '';
+  const P = planInv();
+  if (P.error) return `<div class="hint">Die Berechnung war nicht m\u00f6glich (zyklische Rezepte?). Bitte Anlagen oder Stufe einschr\u00e4nken.</div>`;
+  const nm = g => esc(G(g)?.name || g), tot = Object.values(P.secs).reduce((a, b) => a + b, 0);
+  const cell = (l, v, b) => `<div>${l}<br>${b ? '<b>' + v + '</b>' : v}</div>`;
+  let h = `<h2>Ergebnis</h2><div class="card" style="border:2px solid var(--ac)"><b>Gesamtbilanz</b>`
+    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Verkaufserlös nach Verarbeitung', money(P.gross))}${cell('− Gebühren (Anlagen)', money(P.fees))}${cell('= Reinerlös mit Verarbeitung', money(P.total), 1)}</div>`
+    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Reinerlös ohne Verarbeitung (alles direkt verkaufen)', money(P.base), 1)}${cell('Mehrgewinn durch Verarbeitung', gain(P.total - P.base, ' Cr'))}${cell('Zeit (nacheinander)', fmtT(tot))}</div>`
+    + `<div class="sub">Gebühren = Nutzungsgebühr der Fabrik/Raffinerie je Durchgang (aus der Wiki). Sie sind im Reinerlös bereits abgezogen. Du brauchst sie als Bargeld vorab (bzw. während der Produktion) und bekommst sie über den höheren Verkaufserlös zurück. Dein Bestand gilt als bereits vorhanden, daher zählen keine Einkaufskosten.</div>`
+    + `${P.missing.length ? `<div class="sub"><span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span></div>` : ''}</div>`;
+  /* Produktionsplan, getrennt nach Anlage (Schrittnummern gelten \u00fcber alle Anlagen) */
+  const steps = P.plan.map((p, i) => ({...p, n: i + 1})), order = [...FAC.map(f => f[0]), ...new Set(steps.map(p => p.r.where).filter(w => !FAC.some(f => f[0] === w)))];
+  h += `<h2>Produktionsplan</h2>`;
+  if (!steps.length) h += `<div class="card"><div class="sub">Mit diesen Preisen lohnt sich keine Verarbeitung: alles direkt verkaufen.</div></div>`;
+  else h += `<div class="cards">` + order.map(w => {
+    const ps = steps.filter(p => p.r.where === w);
+    if (!ps.length) return '';
+    const t = ps.reduce((s, p) => s + p.k * p.r.secs, 0), f = ps.reduce((s, p) => s + p.k * (p.r.fee || 0), 0), n = ps.reduce((s, p) => s + p.k, 0), lab = (FAC.find(x => x[0] === w) || [0, esc(w)])[1];
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${lab}</b><span class="rank">${fmtT(t)} \u00b7 Geb\u00fchr ${money(f)} \u00b7 ${fmt(n)} Durchg.</span></div>` + ps.map(p => `<div style="padding:6px 0;border-top:1px solid var(--bd);font-size:.9rem"><div style="display:flex;justify-content:space-between;gap:8px"><span><span class="rank">#${p.n}</span> <b>${fmt(p.k)}\u00d7 ${esc(recName(p.r))}</b></span><span class="rank">${fmtT(p.k * p.r.secs)}${p.r.fee ? ' \u00b7 ' + money(p.k * p.r.fee) : ''}</span></div><div class="rank">\u2190 ${p.r.ing.map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div><div class="rank">\u2192 ${outsOf(p.r).map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div></div>`).join('') + `</div>`;
+  }).join('') + `</div>`;
+  /* Material-Bilanz */
+  const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
+  h += `<h2>Material-Bilanz</h2><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  /* Verkaufsliste */
+  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis 1. St\u00fcck (Cr)</th><th>\u00d8 Preis</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}${x.left > 0.5 ? `<br><span class="u">${fmt(x.left)} unverkauft (Lager voll)</span>` : ''}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.avg == null ? '\u2013' : money(x.avg)}${x.avg != null && x.p > 0 && x.avg < x.p * 0.995 ? ` <span class="rank">\u2212${fmt(Math.round((1 - x.avg / x.p) * 100))} %</span>` : ''}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">\u00d8 Preis = Durchschnitt \u00fcber die verkaufte Menge mit Mengenabschlag (Annahme, siehe \u201ePreise\u201c). Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
+  return h;
+}
+
+/* Echtzeit: Ergebnis w\u00e4hrend des Tippens im Bestand neu berechnen (ohne den Fokus zu verlieren) */
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (!d || (d.inv === undefined && d.base === undefined) || t.closest('#inv-results')) return;
+  if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
+  else { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
+  save(); const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults();
+});

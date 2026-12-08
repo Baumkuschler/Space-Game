@@ -1,13 +1,14 @@
-// Loads the inline <script> from index.html into a sandbox so the pure logic can be tested
-// without a browser. The DOM is stubbed; the start-up block (init/render) is cut off.
+// Loads the app scripts listed in index.html into a sandbox so the pure logic can be tested
+// without a browser. Each file runs as its own script in one shared global scope, the same way
+// the browser runs <script src> tags. The DOM is stubbed; js/main.js (init/render) is left out.
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const START = '/* ---- Start ---- */';
-if (!script.includes(START)) throw new Error('Start marker not found in index.html');
-const body = script.slice(0, script.indexOf(START));
+const root = new URL('../', import.meta.url);
+const html = readFileSync(new URL('index.html', root), 'utf8');
+const files = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]).filter(f => f !== 'js/main.js');
+if (!files.length) throw new Error('No <script src> tags found in index.html');
+const sources = files.map(f => [f, readFileSync(new URL(f, root), 'utf8')]);
 
 const EXPORTS = ['parseNum', 'numOf', 'ocrNums', 'parseData', 'outPerPass', 'outsOf', 'pickRecipe',
   'expand', 'newAcc', 'cheapest', 'recCost', 'simplex', 'planInv', 'lev', 'DATA_VER', 'REF', 'ui',
@@ -23,8 +24,8 @@ export function load() {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(body + `
-;globalThis.__app = {${EXPORTS.join(', ')},
-  get state() { return state; }, set state(v) { state = v; }, defaults};`, ctx, {filename: 'index.html'});
+  for (const [f, src] of sources) vm.runInContext(src, ctx, {filename: f});
+  vm.runInContext(`globalThis.__app = {${EXPORTS.join(', ')},
+  get state() { return state; }, set state(v) { state = v; }, defaults};`, ctx, {filename: 'exports'});
   return ctx.__app;
 }
