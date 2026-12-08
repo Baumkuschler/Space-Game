@@ -45,7 +45,7 @@ tbody tr:hover td{background:color-mix(in srgb,var(--ac) 8%,transparent)}
 </head>
 <body>
 <h1>🚀 Space Game – Handel &amp; Herstellung</h1>
-<div class="sub">Rechner für space-game.gg (Open Alpha). Rezepte aus dem inoffiziellen Fan-Wiki (Auswahl); Volumen, Stationssysteme und Preise sind Platzhalter und editierbar.</div>
+<div class="sub">Rechner für space-game.gg (Open Alpha). Rezepte aus dem inoffiziellen Fan-Wiki (Auswahl); Marktplätze und Volumen laut Wiki, Preise sind Platzhalter. Alles ist editierbar.</div>
 <div class="tabs" id="tabs"></div>
 <div id="p-trade" class="panel"></div>
 <div id="p-make" class="panel"></div>
@@ -66,17 +66,22 @@ const fmt = n => nf.format(n), money = n => fmt(n) + " Cr";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const uid = p => p + Math.random().toString(36).slice(2, 8);
 
-/* Beispieldaten: nur Solarzelle I hat Beispielpreise, alles andere sind Platzhalter */
+/* Marktplätze laut Fan-Wiki (Item-Seiten, Stand 12/2026): ein Markt je Sternsystem.
+   Die Wiki nennt nur die Systeme. Stationsnamen wie Levante, Sky City oder Scirocco (space-game.gg)
+   lassen sich keinem System sicher zuordnen, daher heißt jede Station wie ihr System. */
+const STATIONS = [
+  {id:"tau", name:"tau Ceti", system:"tau Ceti"},
+  {id:"eri40", name:"40 Eridani B", system:"40 Eridani B"},
+  {id:"pro", name:"Procyon", system:"Procyon"},
+  {id:"epseri", name:"epsilon Eridani", system:"epsilon Eridani"}
+];
+const OLD_STATIONS = 'lev|Levante|System 1;sky|Sky City|System 2;sci|Scirocco|System 3';
 function defaults() {
   const t = Date.now(), {goods, recipes} = parseData();
   return {
     dataVer: DATA_VER,
     goods,
-    stations: [
-      {id:"lev", name:"Levante", system:"System 1"},
-      {id:"sky", name:"Sky City", system:"System 2"},
-      {id:"sci", name:"Scirocco", system:"System 3"}
-    ],
+    stations: STATIONS.map(s => ({...s})),
     prices: {},
     recipes,
     settings: {cargo: 100, travel: {}},
@@ -222,10 +227,12 @@ Wrackteile zerlegen|60|0|Wrackteile:1|Strukturplatten:4,Träger:2,Leiterkabel:3|
 Saatgut-Tresor öffnen|10|0|Saatgut-Tresor:1|Hanfsamen:1,Weizensaat:1,Heilkrautsamen:1|F`;
 /* Datenstand: bei älterem Speicherstand bleiben Preise, Stationen, Einstellungen und eigene Rezepte erhalten;
    Standard-Rezepte werden erneuert und neue Waren ergänzt. */
-const DATA_VER = 6;
-const VOL = {Eisen: 0.15};
+const DATA_VER = 7;
+/* Volumen in m³ je Einheit laut Fan-Wiki (Item-Seiten, abgerufen 12/2026), für alle Wiki-Waren.
+   Fehlt eine Ware hier (z. B. neu im Spiel), gilt der Platzhalter 1 m³ und „Preise“ markiert sie mit „(geschätzt)“. */
+const VOL = {'Abbau-Fahrzeug': 15.1, 'Abbauverstärker': 4, 'Abwehr-Booster': 0.01, 'Alien-Bruchstück': 0.06, 'Alien-Kristall': 0.04, 'Alien-Kristallsplitter': 0.05, 'Aluminium': 0.2, 'AM-Raketenwerfer I': 10, 'AM-Raketenwerfer II': 11, 'Angriffs-Booster': 0.01, 'Antrieb I': 4, 'Antrieb II': 4, 'Antriebskern': 1, 'Arbeitsklon': 2, 'Ausrichthilfe': 4, 'Batterie I': 2, 'Batterie II': 2, 'Bergbau-Booster': 0.01, 'Bergbaulaser I': 5, 'Bergbaulaser II': 5, 'Beschädigte Ionenkanone I': 6, 'Biomasse-Startkultur': 0.2, 'Deflektor-Härter': 5, 'Deflektor-Modul I': 5, 'Deflektor-Taktgeber': 4, 'Deflektorverstärker I': 5, 'Deuterium': 0.2, 'Dynamo-Regler': 4, 'Dünger': 0.5, 'Düsen': 0.3, 'Echter Kaffee': 0.5, 'Eingeschlossenes Gas': 0.5, 'Eisen': 0.15, 'Eisen-Nickel-Erz': 1, 'Emitter': 0.2, 'Energieblock': 0.8, 'Energieverstärker': 3, 'Erd-Whisky': 1, 'Falke': 0.5, 'Flug-Booster': 0.01, 'Flugschreiber': 2, 'Fokuslinse': 0.05, 'Forschungsstation': 60.5, 'Frachtcontainer L': 150, 'Frachtcontainer M': 60, 'Frachtcontainer S': 20, 'Frachtraumerweiterung I': 5, 'Frachtraumerweiterung II': 8, 'Fruchtbare Erde': 1, 'Gangknoten': 3.8, 'Gangstück': 0.4, 'Geschosse (Eisenkern)': 0.01, 'Gewächshaus': 90.8, 'Große Schrottteile': 2, 'Großer Sammler': 8, 'Hanf': 1, 'Hanfsamen': 0.02, 'Harte Fokuslinse': 0.05, 'Heilkraut': 0.5, 'Heilkrautsamen': 0.02, 'Helium-3': 0.2, 'Helium-3-Erz': 1, 'Insektenfarm': 45.4, 'Ionenfokussierer': 4, 'Ionenkanone I': 6, 'Ionenkanone II': 7, 'Kabelbaum L I': 3, 'Kabelbaum L II': 3, 'Kabelbaum M I': 2, 'Kabelbaum M II': 2, 'Kabelbaum S I': 1, 'Kabelbaum S II': 1, 'Klonkammer': 22.7, 'Klonzentrum': 90.8, 'Kohlenstoff': 0.45, 'Kohlenstoff-Erz': 1, 'Kometeneis': 1, 'Kristallgeode': 1, 'Kühlkörper I': 5, 'Leichtbaustreben': 4, 'Leiterkabel': 0.2, 'Luftkuppel': 15.1, 'Läufe': 0.4, 'Medizinkiste': 0.5, 'Metallsplitter': 0.05, 'Meteoriteneisen': 1, 'Mischanlage': 30.3, 'Mühle': 22.7, 'Nachbrenner': 5, 'Nachführrechner': 3, 'Naniten-Paste': 0.5, 'Nanitenreparatur': 6, 'Nickel': 0.15, 'Panzerplatte I': 10, 'Panzerplatte II': 14, 'Papierbuch': 0.3, 'Pflanzenreste': 1, 'Photozellen': 0.2, 'Protein': 0.2, 'Präzisionslinse': 0.05, 'Railgun I': 8, 'Railgun II': 9, 'Railgun-Stabilisator': 4, 'Raketenlenkung': 4, 'Reichweitenverstärker': 4, 'Resistenzbeschichtung Antimaterie I': 5, 'Resistenzbeschichtung Antimaterie II': 5, 'Resistenzbeschichtung Ballistik I': 5, 'Resistenzbeschichtung Ballistik II': 5, 'Resistenzbeschichtung Ionen I': 5, 'Rohboden': 1, 'Rohschrott': 1, 'Rumpfsegment': 4, 'Saatgut-Tresor': 0.5, 'Sauerstoff': 0.5, 'Schallplatte': 0.3, 'Schaltkreise': 0.1, 'Schlacke': 0.3, 'Schmelze an Bord I': 6, 'Schrottschneider': 5, 'Schubverstärker': 5, 'Schwefel': 0.3, 'Sicherheitscontainer L': 170, 'Sicherheitscontainer M': 70, 'Sicherheitscontainer S': 25, 'Silikatgestein': 1, 'Silizium': 0.4, 'Solarfeld': 22.7, 'Solarzelle I': 3, 'Speicherzellen': 0.2, 'Sprungtank': 3.3, 'Sprungtank, gefüllt': 3.3, 'Spulen': 0.2, 'Stasis-Netz': 5, 'Sternenstaub-Phiole': 0.2, 'Steuereinheit': 0.5, 'Stilles Auge': 0.3, 'Strukturpaste': 2, 'Strukturplatten': 0.5, 'Strukturverstärkung': 8, 'Treibstoff (CO/O₂)': 0.1, 'Träger': 0.6, 'Versiegelte Frachtkapsel': 1, 'Verwaltungszentrum': 90.8, 'Waffenverstärker': 4, 'Warp-Stabilisator': 4, 'Warp-Störer I': 6, 'Wasser': 1, 'Wasserpumpe': 60.5, 'Weizen': 0.5, 'Weizensaat': 0.02, 'Weizenschrot': 0.5, 'Wrackteile': 2, 'Xeno-Datenkern': 0.3, 'Xeno-Glyphenplatte': 1, 'Xeno-Kondensator': 0.5, 'Xeno-Resonator': 0.5, 'Zielmarkierer': 4, 'Zielrechner': 3};
 /* Handelswaren, Loot und Kolonie-Waren aus dem Wiki (ohne eigenes Rezept), damit sie im Inventar erkannt werden */
-const EXTRA = ['Echter Kaffee', 'Eingeschlossenes Gas', 'Flugschreiber', 'Kristallgeode', 'Meteoriteneisen', 'Papierbuch', 'Schallplatte', 'Sternenstaub-Phiole', 'Stilles Auge', 'Versiegelte Frachtkapsel', 'Xeno-Glyphenplatte', 'Xeno-Kondensator', 'Xeno-Datenkern', 'Alien-Bruchstück', 'Dünger', 'Fruchtbare Erde', 'Pflanzenreste', 'Rohboden', 'Weizen']; /* m³ laut Wiki; weitere Volumen stehen auf den Item-Seiten und fehlen noch (Platzhalter 1) */
+const EXTRA = ['Echter Kaffee', 'Eingeschlossenes Gas', 'Flugschreiber', 'Kristallgeode', 'Meteoriteneisen', 'Papierbuch', 'Schallplatte', 'Sternenstaub-Phiole', 'Stilles Auge', 'Versiegelte Frachtkapsel', 'Xeno-Glyphenplatte', 'Xeno-Kondensator', 'Xeno-Datenkern', 'Alien-Bruchstück', 'Dünger', 'Fruchtbare Erde', 'Pflanzenreste', 'Rohboden', 'Weizen'];
 function migrate(s) {
   const d = defaults(), have = new Set((s.goods || []).map(g => g.id));
   return {...d, ...s, dataVer: DATA_VER,
@@ -369,6 +376,8 @@ const HINT = `<div class="hint">Trage zuerst Preise ein: Tab „Preise“, je Wa
 /* ---- Referenzpreise (Wiki-Grundpreis, Markt tau Ceti), Schiffe, Prüfungen, Tastatur ---- */
 const REF = Object.fromEntries(`Aluminium|240;Deuterium|2700;Eisen|185;Helium-3|2500;Kohlenstoff|220;Nickel|370;Sauerstoff|90;Schlacke|20;Schwefel|85;Silizium|200;Wasser|120;Eisen-Nickel-Erz|100;Große Schrottteile|400;Helium-3-Erz|150;Kohlenstoff-Erz|70;Kometeneis|50;Rohschrott|57;Silikatgestein|60;Metallsplitter|175;Alien-Kristall|1500;Düsen|960;Emitter|3450;Fokuslinse|580;Harte Fokuslinse|665;Läufe|1480;Leiterkabel|370;Photozellen|530;Präzisionslinse|865;Schaltkreise|795;Speicherzellen|870;Spulen|850;Strukturplatten|425;Träger|840;Antriebskern|3450;Energieblock|2200;Rumpfsegment|4750;Steuereinheit|1850;Frachtcontainer S|4500;Frachtcontainer M|15000;Frachtcontainer L|40000;Sicherheitscontainer S|7500;Sicherheitscontainer M|24000;Sicherheitscontainer L|64000;Falke|250;Geschosse (Eisenkern)|15;Naniten-Paste|980;Sprungtank|933;Sprungtank, gefüllt|16417;Strukturpaste|490;Treibstoff (CO/O₂)|100;Abbauverstärker|9300;AM-Raketenwerfer I|30500;AM-Raketenwerfer II|78500;Antrieb I|1750;Antrieb II|80000;Ausrichthilfe|11000;Batterie I|13500;Batterie II|80000;Bergbaulaser I|13500;Bergbaulaser II|80000;Deflektor-Härter|31000;Deflektor-Modul I|52000;Deflektor-Taktgeber|20500;Deflektorverstärker I|25500;Dynamo-Regler|9450;Energieverstärker|6550;Frachtraumerweiterung I|13500;Frachtraumerweiterung II|80000;Großer Sammler|10500;Ionenfokussierer|7800;Ionenkanone I|30000;Ionenkanone II|82000;Kabelbaum L I|36500;Kabelbaum L II|123000;Kabelbaum M I|19000;Kabelbaum M II|84000;Kabelbaum S I|1100;Kabelbaum S II|80000;Kühlkörper I|12500;Leichtbaustreben|15500;Nachbrenner|14000;Nachführrechner|11000;Nanitenreparatur|11500;Panzerplatte I|18000;Panzerplatte II|85500;Railgun I|30500;Railgun II|83000;Railgun-Stabilisator|13000;Raketenlenkung|10500;Reichweitenverstärker|8800;Resistenzbeschichtung Antimaterie I|12500;Resistenzbeschichtung Antimaterie II|73000;Resistenzbeschichtung Ballistik I|14000;Resistenzbeschichtung Ballistik II|77000;Resistenzbeschichtung Ionen I|34500;Schmelze an Bord I|13500;Schrottschneider|18000;Schubverstärker|14000;Solarzelle I|15500;Stasis-Netz|9850;Strukturverstärkung|14500;Waffenverstärker|8650;Warp-Stabilisator|13000;Warp-Störer I|11500;Zielmarkierer|7700;Zielrechner|11000;Abbau-Fahrzeug|27500;Forschungsstation|110000;Gangknoten|6870;Gangstück|687;Gewächshaus|165000;Insektenfarm|82500;Klonkammer|41200;Klonzentrum|165000;Luftkuppel|27500;Mischanlage|55000;Mühle|41200;Solarfeld|41200;Verwaltungszentrum|165000;Wasserpumpe|110000;Xeno-Resonator|3000;Biomasse-Startkultur|2200;Abwehr-Booster|5730;Angriffs-Booster|5730;Bergbau-Booster|5730;Flug-Booster|5730;Arbeitsklon|68;Protein|68;Dünger|26;Fruchtbare Erde|23;Hanf|189;Hanfsamen|568;Heilkraut|321;Heilkrautsamen|964;Pflanzenreste|33;Rohboden|5;Weizen|216;Weizensaat|648;Weizenschrot|261;Alien-Bruchstück|5900;Alien-Kristallsplitter|100;Beschädigte Ionenkanone I|6000;Wrackteile|2000;Saatgut-Tresor|2200;Erd-Whisky|3000;Medizinkiste|1800;Echter Kaffee|1500;Eingeschlossenes Gas|3000;Flugschreiber|6000;Kristallgeode|2500;Meteoriteneisen|3500;Papierbuch|2000;Schallplatte|2500;Sternenstaub-Phiole|2000;Stilles Auge|25000;Versiegelte Frachtkapsel|8000;Xeno-Datenkern|5000;Xeno-Glyphenplatte|4000;Xeno-Kondensator|2500;Deflektor-Modul II|221500;Deflektor-Nachlader|220500;Deflektorverstärker II|191000;Kühlkörper II|142500;Langrohr-Ionenkanone|159500;Resistenzbeschichtung Ionen II|228500;Sprungantrieb I|173913;Warp-Störer II|156500`.split(';').map(x => x.split('|')).map(([n, v]) => [n, +v]));
 const refTxt = g => REF[g] ? 'Ø ' + fmt(REF[g]) : '';
+/* Volumen ist der Platzhalter 1 m³ einer Wiki-Ware, deren echter Wert noch fehlt */
+const volGuess = g => g.id === g.name && g.vol === 1 && !(g.id in VOL);
 /* Warnt bei Zahlendrehern: Preis weicht mehr als Faktor 4 vom Wiki-Grundpreis ab */
 const refWarn = (g, v) => !!REF[g] && v != null && (v < REF[g] / 4 || v > REF[g] * 4);
 const isOld = (g, s) => { const p = state.prices[g + '|' + s]; return !!p && Date.now() - p.ts > 864e5; };
@@ -1268,7 +1277,7 @@ document.addEventListener('input', e => {
 /* ---- Preise ---- */
 function renderPrices() {
   const head = state.stations.map(s => `<th>${esc(s.name)}<br><span class="rank">${esc(s.system)}</span></th>`).join("");
-  const body = state.goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"${!ui.q || g.name.toLowerCase().includes(ui.q) ? '' : ' hidden'}><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³ · ${esc(g.cat)}</span></td>${state.stations.map(s => {
+  const body = state.goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"${!ui.q || g.name.toLowerCase().includes(ui.q) ? '' : ' hidden'}><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³${volGuess(g) ? ' (geschätzt)' : ''} · ${esc(g.cat)}</span></td>${state.stations.map(s => {
     const p = state.prices[g.id + "|" + s.id], k = g.id + "|" + s.id;
     const old = p && Date.now() - p.ts > 864e5;
     const v = x => p && num(p[x]) ? String(p[x]).replace(".", ",") : "";
@@ -1455,6 +1464,13 @@ document.addEventListener("change", e => {
       /* alte Beispielpreise der Solarzelle I entfernen, damit der Basispreis gilt */
       for (const [k, v] of Object.entries({'Solarzelle I|lev': 6500, 'Solarzelle I|sky': 29000, 'Solarzelle I|sci': 15500})) { const p = state.prices[k]; if (p && p.buy === v && p.sell === v) delete state.prices[k]; }
       state.seedCleaned = true; dirty = true;
+    }
+    /* Platzhalter-Stationen (Levante/Sky City/Scirocco in System 1-3) durch die Wiki-Marktplätze ersetzen,
+       aber nur, wenn sie unverändert sind und noch keine Preise oder Reisezeiten daran hängen */
+    if ((s.dataVer || 0) < 7) {
+      const cur = state.stations.map(x => [x.id, x.name, x.system].join('|')).join(';'), ids = ['lev', 'sky', 'sci'];
+      const used = Object.keys(state.prices).some(k => ids.includes(k.split('|').pop())) || Object.keys(state.settings.travel || {}).length;
+      if (cur === OLD_STATIONS && !used) { state.stations = STATIONS.map(x => ({...x})); dirty = true; }
     }
     if (dirty) save();
     state.settings = Object.assign({cargo:100, travel:{}}, s.settings || {});
