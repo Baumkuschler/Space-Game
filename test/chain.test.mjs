@@ -54,7 +54,8 @@ test('outPerPass applies refinery and on-board smelter yield, rounded down', () 
 });
 
 test('cheapest buys an intermediate when that beats making it', () => {
-  app.state.prices = {'Ore|lev': {buy: 10, sell: 10, ts: 0}, 'Coal|lev': {buy: 10, sell: 10, ts: 0}, 'Plate|lev': {buy: 5, sell: 5, ts: 0}};
+  const st = app.state.stations[0].id;
+  app.state.prices = {[`Ore|${st}`]: {buy: 10, sell: 10, ts: 0}, [`Coal|${st}`]: {buy: 10, sell: 10, ts: 0}, [`Plate|${st}`]: {buy: 5, sell: 5, ts: 0}};
   const c = app.cheapest('Widget', [], true);
   /* Plate: buy 5 < make (3*10+10)/2 = 20; Bolt: make (10+10+4)/4 = 6 */
   assert.equal(c.cost, 100 + 2 * 5 + 6);
