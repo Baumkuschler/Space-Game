@@ -11,7 +11,7 @@ const body = script.slice(0, script.indexOf(START));
 
 const EXPORTS = ['parseNum', 'numOf', 'ocrNums', 'parseData', 'outPerPass', 'outsOf', 'pickRecipe',
   'expand', 'newAcc', 'cheapest', 'recCost', 'simplex', 'planInv', 'lev', 'DATA_VER', 'REF', 'ui',
-  'HULLS', 'MODS', 'MOD', 'hullOf', 'emptyFit', 'stdFit', 'cleanFit', 'fitStats', 'fitScore', 'roleOff', 'optimize', 'fitCost', 'relevant', 'SLOTS'];
+  'HULLS', 'MODS', 'MOD', 'hullOf', 'emptyFit', 'stdFit', 'cleanFit', 'fitStats', 'fitScore', 'roleOff', 'optimize', 'fitCost', 'relevant', 'SLOTS', 'RECS', 'ymode', 'sanitize'];
 
 export function load() {
   const store = new Map();
