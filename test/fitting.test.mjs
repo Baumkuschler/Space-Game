@@ -55,14 +55,14 @@ test('power balance: dynamo only under thrust, solar in both, battery runtime', 
   const s = app.fitStats(h, f);
   assert.equal(s.dynamo, 120);
   assert.equal(s.solar, 120);
-  close(s.netT, 120 + 120 - (8 + 90));
-  close(s.netS, 120 - (8 + 90));
+  close(s.netT, 120 + 120 - (8 + 90) * 1.08);
+  close(s.netS, 120 - (8 + 90) * 1.08);
   assert.equal(s.runS, Infinity);
   /* ohne Solarzelle: 98 kW fehlen im Stand, 3 kWh reichen 3 × 3600 / 98 s */
   const g = fit(h, {hi: ['Bergbaulaser I', null], mid: [null, null], lo: ['Batterie I', null]});
   const t = app.fitStats(h, g);
-  close(t.netS, -98);
-  close(t.runS, 3 * 3600 / 98);
+  close(t.netS, -98 * 1.08);
+  close(t.runS, 3 * 3600 / (98 * 1.08));
   assert.ok(t.issues.some(([k, m]) => k === 'warn' && m.includes('BLACKOUT')));
   /* ohne Batterie: sofortiger Blackout gilt als Fehler */
   g.lo = [null, null];
@@ -173,7 +173,7 @@ test('dynamo scales with throttle, solar uses the in-game value when given', () 
   const f = fit(h, {hi: ['Bergbaulaser II', 'Bergbaulaser II', null], mid: ['Solarzelle I', 'Solarzelle I', null], lo: ['Batterie II', null], harness: 'Kabelbaum L II'});
   const a = app.fitStats(h, f, {au: 1, thr: 0.5});
   close(a.dynamo, 60);
-  close(a.netT, 60 + 240 - (12 + 280));
+  close(a.netT, 60 + 240 - (12 + 280) * 1.05);
   const b = app.fitStats(h, f, {au: 1, solarKw: 95});
   close(b.solar, 190);
   close(app.fitStats(h, f, {au: 2}).solar, 60);
@@ -183,12 +183,12 @@ test('stable = everything on, standing and under thrust, with enough harness', (
   const h = H('Armadillo');
   const f = fit(h, {hi: ['Bergbaulaser II', 'Bergbaulaser II', null], mid: ['Solarzelle I', 'Solarzelle I', 'Schmelze an Bord I'], lo: ['Batterie II', null], harness: 'Kabelbaum L II', off: {hi0: true}});
   const s = app.fitStats(h, f);
-  close(s.netAllS, 240 - (12 + 280 + 60));            // Schalter werden ignoriert
+  close(s.netAllS, 240 - (12 + 280 + 60) * 1.05);     // Schalter werden ignoriert
   assert.equal(s.stable, false);
-  assert.equal(s.needSolar, Math.ceil(112 / 120));
+  assert.equal(s.needSolar, Math.ceil((352 * 1.05 - 240) / 120));
   f.hi = ['Bergbaulaser I', null, null]; f.mid = ['Solarzelle I', 'Solarzelle I', 'Schmelze an Bord I'];
   const t = app.fitStats(h, f);
-  close(t.netAllS, 240 - (12 + 90 + 60));
+  close(t.netAllS, 240 - (12 + 90 + 60) * 1.05);
   assert.equal(t.stable, true);
 });
 
@@ -201,4 +201,31 @@ test('optimizer preference "Komplett stabil" keeps every module running without 
   }
   const r = app.optimize(H('Armadillo'), 'bergbau', {stable: true});
   assert.ok(r.ok && r.stats.mine > 0);
+});
+
+/* Nachgerechnete Spiel-Screenshots (Energie-&-Treibstoff-Fenster, 0.6.1-alpha) */
+test('in-game check 1: Weasel, 3× Bergbaulaser I, 3× Solarzelle, Kabelbaum M I + Energieverstärker, Schub 0 %', () => {
+  const h = H('Weasel');
+  const f = fit(h, {drive: 'Antrieb I', harness: 'Kabelbaum M I', hi: ['Bergbaulaser I', 'Bergbaulaser I', 'Bergbaulaser I'], mid: ['Solarzelle I', 'Solarzelle I', 'Solarzelle I'], lo: ['Batterie I', 'Energieverstärker', null]});
+  const s = app.fitStats(h, f, {au: 1, thr: 0, solarKw: 104});       // Spiel: Solar +312 / 360 kW
+  close(s.solar, 312);
+  close(s.dynMax, 168); close(s.dynamo, 0);                           // Spiel: Dynamo +0 / 168 kW
+  close(s.harCap, 325);                                               // Spiel: Kabelbaum … / 325 kW
+  assert.equal(Math.round(s.harLoad), 305);                           // Spiel: 305 / 325 kW
+  assert.equal(Math.round(s.netS), 7);                                // Spiel: Leistung +7 kW
+  assert.equal(s.bat, 3);
+  assert.equal(s.wf0 + s.wfA * 1, 4.5); assert.equal(s.ws0 + s.wsA * 1, 3.5);   // 1,5 E + 3,0 E je AU; 2,0 % + 1,5 % je AU
+  close((88.6 - s.wf0) / s.wfA, 29.03, 0.01);                         // Spiel: Warp-Reichweite ≈ 29,0 AU bei 88,6 E
+  close(s.fuelFull, 0.02);
+});
+
+test('in-game check 2: Armadillo, 2× Bergbaulaser II + I, 3× Solarzelle, Kabelbaum L II, Antrieb II, Schub 50 %', () => {
+  const h = H('Armadillo');
+  const f = fit(h, {drive: 'Antrieb II', harness: 'Kabelbaum L II', hi: ['Bergbaulaser II', 'Bergbaulaser II', 'Bergbaulaser I'], mid: ['Solarzelle I', 'Solarzelle I', 'Solarzelle I'], lo: ['Batterie I', 'Abbauverstärker']});
+  const s = app.fitStats(h, f, {au: 1, thr: 0.5, solarKw: 104});
+  close(s.dynamo, 90); close(s.dynMax, 180);                          // Spiel: Dynamo +90 / 180 kW
+  assert.equal(Math.round(s.harLoad), 401);                           // Spiel: 401 / 470 kW
+  assert.equal(Math.round(s.netT), 1);                                // Spiel: Leistung +1 kW
+  close(s.fuelNow, 0.011);                                            // Spiel: Verbrauch jetzt 0,011 E/s
+  close((146.5 - s.wf0) / s.wfA, 58);                                 // Spiel: Warp-Reichweite ≈ 58,0 AU
 });

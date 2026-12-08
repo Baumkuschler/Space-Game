@@ -4,14 +4,14 @@
 /* Schiffe laut Fan-Wiki (Schiffsseiten, Stand 12/2026, Spielversion 0.6.1-alpha).
    hull = Struktur (Rumpf), armor = Ablator (Panzerung), spd = Rumpf-Geschwindigkeit (zum Antriebstempo addiert),
    base = Grundlast in kW (dauernd), harness = Kabelbaum-Größe, tank = Treibstofftank (E).
-   dyn = Dynamo-Faktor des Rumpfs: nur für die Weasel belegt (Wiki „Energie an Bord“: Antrieb I liefert dort 168 statt 120 kW),
-   bei allen anderen Schiffen 1 (Annahme, im UI markiert). */
+   dyn = Dynamo-Faktor des Rumpfs: Weasel 1,4 (Wiki und im Spiel: Antrieb I liefert 168 statt 120 kW), Armadillo 1 (im Spiel: Antrieb II 180 kW),
+   bei den übrigen Schiffen 1 (Annahme, im UI markiert). dynOk = im Spiel bestätigt. */
 const HULLS = [
   {id:'Matsushima', role:'Starter', price:43400, cargo:121, hi:2, mid:2, lo:2, cpu:38, net:78, hull:1300, armor:1300, spd:0, turn:14, tank:100, base:8, harness:'S', dyn:1, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
-  {id:'Weasel', role:'Allrounder', price:120000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:175, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
+  {id:'Weasel', role:'Allrounder', price:120000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:175, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, dynOk:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
   {id:'Moskva', role:'Kampf', price:350000, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:228, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1, from:'Procyon', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
   {id:'GX3', role:'Transport', price:350000, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:150, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
-  {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, from:'40 Eridani B', note:'Wiki: Bonus auf jede Ausbeute (Höhe nicht angegeben, nicht eingerechnet)', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
+  {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, from:'40 Eridani B', note:'Wiki: Bonus auf jede Ausbeute (Höhe nicht angegeben, nicht eingerechnet)', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
   {id:'Märzbach', role:'Luxus', price:7800000, cargo:60, hi:2, mid:3, lo:3, cpu:104, net:156, hull:1600, armor:1600, spd:60, turn:22, tank:120, base:12, harness:'M', dyn:1, from:'Procyon (Bau)', std:{drive:'Antrieb II', harness:'Kabelbaum M I', hi:[], mid:[], lo:['Batterie I']}}
 ];
 /* Frachtraum der Schiffe (m³) für den Handel-Tab */
@@ -24,7 +24,9 @@ const SHIPS = HULLS.map(h => [h.id, h.cargo]);
    shield (Schild), shPct/arPct/huPct (Schild/Panzerung/Rumpf %), resI/resB/resA (Resistenz % Schild+Panzerung), shRes (Schildresistenz % aktiv),
    cargoPct, spdPct, accPct, ab (Nachbrenner-Tempo % aktiv), bat (kWh), dynPct, harPct (Kabelbaum-Durchsatz %), solar (kW bei 1 AU),
    smelt, dmgPct (alle Waffen), xI/xB/xA (Schaden % der Art, Takt dabei 8 % langsamer), minePct,
-   tempo (m/s), acc (m/s²), warp (AU/s), dyn (kW Dynamo), size/cap/loss (Kabelbaum). Module ohne eingerechnete Wirkung haben fx=0. */
+   tempo (m/s), acc (m/s²), warp (AU/s), dyn (kW Dynamo bei Vollschub, linear mit dem Schub – im Spiel bestätigt: 50 % Schub = 90 von 180 kW),
+   fuel (E/s Treibstoff bei Vollschub), wf0 + wfA (Treibstoff je Warp: Grundwert + je AU), ws0 + wsA (Warp-Socket-Verschleiß % je Warp: Grundwert + je AU);
+   fuel/wf/ws aus dem Spiel (Energie-&-Treibstoff-Fenster, Weasel mit Antrieb I, Armadillo mit Antrieb II); Sprungantrieb I noch ohne Werte, size/cap/loss (Kabelbaum). Module ohne eingerechnete Wirkung haben fx=0. */
 const MODS_TXT = `AM-Raketenwerfer I|hi|18|20|0|-|dps=95;dt=A;rng=10000
 Ionenkanone I|hi|15|35|60|F|dps=95;dt=I;rng=5000
 Langrohr-Ionenkanone|hi|18|45|110|F|dps=95;dt=I;rng=9000
@@ -86,8 +88,8 @@ Kabelbaum M I|har|4|5|0|-|size=M;cap=260;loss=8
 Kabelbaum M II|har|6|7|0|-|size=M;cap=325;loss=5
 Kabelbaum L I|har|6|8|0|-|size=L;cap=375;loss=8
 Kabelbaum L II|har|9|11|0|-|size=L;cap=470;loss=5
-Antrieb I|drive|5|10|0|-|tempo=110;acc=10;warp=2;dyn=120
-Antrieb II|drive|8|18|0|-|tempo=150;acc=14;warp=3;dyn=180
+Antrieb I|drive|5|10|0|-|tempo=110;acc=10;warp=2;dyn=120;fuel=0.02;wf0=1.5;wfA=3;ws0=2;wsA=1.5
+Antrieb II|drive|8|18|0|-|tempo=150;acc=14;warp=3;dyn=180;fuel=0.022;wf0=1.5;wfA=2.5;ws0=1.5;wsA=1
 Sprungantrieb I|drive|45|90|0|-|tempo=120;acc=10;warp=3;dyn=200`;
 /* Teure Sondermodule, die „Nur kaufbare Stufe-I-Module“ ebenfalls ausschließt (Grundpreis > 150.000 Cr) */
 const PRICEY = new Set(['Langrohr-Ionenkanone', 'Deflektor-Nachlader', 'Sprungantrieb I']);
@@ -145,10 +147,15 @@ function fitStats(h, f, au = 1, full = true) {
   const harLoad = Math.max(loadT, loadS) * (1 + loss);
   /* Dauerbetrieb: alle Verbraucher an (Nachbrenner nur unter Schub). Stabil = Bilanz im Stand und unter Schub ≥ 0 und Kabelbaum reicht */
   const allKw = sl.filter(x => x.m.kw > 0), kwAllS = allKw.filter(x => !x.m.ab).reduce((s, x) => s + x.m.kw, 0), kwAllT = allKw.reduce((s, x) => s + x.m.kw, 0);
-  const netAllS = solar - h.base - kwAllS, netAllT = dynamo + solar - h.base - kwAllT, harAll = (h.base + kwAllT) * (1 + loss);
+  /* Bilanz wie im Spiel: Erzeugung minus Verbrauch × (1 + Kabelbaum-Verlust) – geprüft an zwei Spiel-Screenshots (+7 kW und +1 kW) */
+  const netAllS = solar - (h.base + kwAllS) * (1 + loss), netAllT = dynamo + solar - (h.base + kwAllT) * (1 + loss), harAll = (h.base + kwAllT) * (1 + loss);
   const stable = netAllS >= -1e-9 && netAllT >= -1e-9 && (!har || harAll <= harCap + 1e-9);
   const needSolar = netAllS < 0 ? Math.ceil(-netAllS / solarPer(env) - 1e-9) : 0;
-  const bat = sum('bat'), netT = dynamo + solar - loadT, netS = solar - loadS;
+  const useT = loadT * (1 + loss), useS = loadS * (1 + loss);
+  const bat = sum('bat'), netT = dynamo + solar - useT, netS = solar - useS;
+  /* Treibstoff und Warp (Spielwerte je Antrieb) */
+  const fuelNow = drive?.fuel != null ? drive.fuel * thr : null, wfA = drive?.wfA ?? null;
+  const warpRange = wfA ? Math.max(0, (h.tank - drive.wf0) / wfA) : null;
   const runOf = n => n >= -1e-9 ? Infinity : bat * 3600 / -n;
   const cargo = Math.max(0, h.cargo * (1 + sum('cargoPct') / 100));
   const speed = Math.max(0, ((drive?.tempo || 0) + h.spd) * (1 + sum('spdPct') / 100));
@@ -182,7 +189,8 @@ function fitStats(h, f, au = 1, full = true) {
   if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
-    cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env),
+    cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
+    fuelFull: drive?.fuel ?? null, fuelNow, wf0: drive?.wf0 ?? null, wfA, ws0: drive?.ws0 ?? null, wsA: drive?.wsA ?? null, warpRange,
     fillMin: mine > 0 ? cargo / mine : Infinity, issues, ok: !errs};
 }
 
