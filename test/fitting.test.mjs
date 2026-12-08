@@ -229,3 +229,27 @@ test('in-game check 2: Armadillo, 2× Bergbaulaser II + I, 3× Solarzelle, Kabel
   close(s.fuelNow, 0.011);                                            // Spiel: Verbrauch jetzt 0,011 E/s
   close((146.5 - s.wf0) / s.wfA, 58);                                 // Spiel: Warp-Reichweite ≈ 58,0 AU
 });
+
+test('in-game check 3: GX3, 2× Solarzelle + Schmelze, Batterie I + 3× Frachtraumerweiterung II, Antrieb I, Schub 10 %', () => {
+  const h = H('GX3');
+  assert.equal(h.dynOk, true);
+  const f = fit(h, {drive: 'Antrieb I', harness: 'Kabelbaum S I', mid: ['Solarzelle I', 'Solarzelle I', 'Schmelze an Bord I'],
+    lo: ['Batterie I', 'Frachtraumerweiterung II', 'Frachtraumerweiterung II', 'Frachtraumerweiterung II'], off: {mid2: true}});
+  const s = app.fitStats(h, f, {au: 1, thr: 0.1, solarKw: 111.5});   // Spiel: Solar +223 / 240 kW
+  assert.equal(s.cpu, 46); assert.equal(s.net, 41);                  // Spiel: CPU 46 / 95, Netzleistung 41 / 150
+  close(s.cargo, 7500);                                               // Spiel: Fracht … / 7.500 m³ (3 × +50 % voll addiert)
+  close(s.dynMax, 120); close(s.dynamo, 12);                          // Spiel: Antrieb (Dynamo) +12 / 120 kW
+  close(s.fuelNow, 0.002);                                            // Spiel: Verbrauch jetzt 0,002 E/s
+  assert.equal(Math.round(s.netT), 216);                              // Spiel: Leistung +216 kW (Schmelze aus)
+  assert.equal(s.bat, 3);
+  close((395.9 - s.wf0) / s.wfA, 131.47, 0.01);                       // Spiel: Warp-Reichweite ≈ 131,5 AU
+});
+
+test('Station Mistral (tau Ceti): sell estimate = 85 % of base price matches the game at normal stock', () => {
+  app.state = app.defaults();
+  // Spiel, Markt „Kesslers Laden“, 08.12.2026: Verkaufspreis bei normalem Lager
+  const seen = {'Strukturplatten': 361, 'Träger': 714, 'Spulen': 722, 'Düsen': 816, 'Harte Fokuslinse': 565, 'Präzisionslinse': 735, 'Emitter': 2932,
+    'Kabelbaum S I': 935, 'Leiterkabel': 314, 'Schaltkreise': 675, 'Läufe': 1258, 'Speicherzellen': 739, 'Photozellen': 450,
+    'Antrieb I': 1487, 'Kabelbaum M I': 16150, 'Kabelbaum L I': 31025, 'Sprungantrieb I': 147826};
+  for (const [g, p] of Object.entries(seen)) assert.ok(Math.abs(app.sellEst(g) - p) <= 1.5, `${g}: ${app.sellEst(g)} vs ${p}`);
+});

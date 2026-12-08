@@ -53,8 +53,10 @@ const volGuess = g => g.id === g.name && g.vol === 1 && !(g.id in VOL);
    - Grundpreis = Preis bei normalem Lagerbestand (Markt tau Ceti).
    - Min. = schlechtester Verkaufspreis bei vollem Lager (MINP, je Ware aus der Wiki).
    - Verkaufen füllt das Lager, der Preis fällt. Ist das Lager voll, kauft der Markt nicht mehr alles.
+   Im Spiel abgelesen (Station Mistral, tau Ceti, Video 08.12.2026): bei normalem Lager ist Kaufen = Grundpreis × 1,15
+   und Verkaufen = Grundpreis × 0,85 (alle 20 geprüften Waren auf ±1 Cr). Messwerte und Lagerformel: docs/marktmessung.md.
    Annahmen (nicht offiziell, in „Preise“ einstellbar und kalibrierbar):
-   - Ohne eingetragenen Verkaufspreis gilt ein fester Anteil vom Grundpreis (SELL_DEF %), oder der
+   - Ohne eingetragenen Verkaufspreis gilt ein fester Anteil vom Grundpreis (SELL_DEF %, im Spiel bestätigt), oder der
      Median deiner eingetragenen Verkaufspreise ÷ Grundpreis, sobald mindestens 3 Einträge da sind.
    - Der Preis fällt je verkauftem Stück um denselben Faktor (geometrisch) vom Startpreis bis Min.;
      Min. ist nach D Stück erreicht (Markttiefe). Ohne Kalibrierung: D = DEPTH_DEF Cr Warenwert ÷ Grundpreis, mindestens DEPTH_MIN Stück.
