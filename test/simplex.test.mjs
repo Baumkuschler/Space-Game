@@ -49,3 +49,13 @@ test('planInv never uses more stock than the inventory holds', () => {
   }
   for (const {k} of p.plan) assert.ok(Number.isInteger(k) && k > 0);
 });
+
+test('planInv: total is the gross sales minus fees', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+  app.state.inv = {Silikatgestein: 600, 'Eisen-Nickel-Erz': 400, 'Kohlenstoff-Erz': 200};
+  const p = app.planInv();
+  const sold = p.sells.reduce((s, x) => s + (x.rev || 0), 0);
+  assert.ok(Math.abs(p.gross - sold) < 1e-6);
+  assert.ok(Math.abs(p.total - (p.gross - p.fees)) < 1e-6);
+});
