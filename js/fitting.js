@@ -5,12 +5,12 @@
    hull = Struktur (Rumpf), armor = Ablator (Panzerung), spd = Rumpf-Geschwindigkeit (zum Antriebstempo addiert),
    base = Grundlast in kW (dauernd), harness = Kabelbaum-Größe, tank = Treibstofftank (E).
    dyn = Dynamo-Faktor des Rumpfs: Weasel 1,4 (Wiki und im Spiel: Antrieb I liefert 168 statt 120 kW), Armadillo 1 (im Spiel: Antrieb II 180 kW),
-   bei den übrigen Schiffen 1 (Annahme, im UI markiert). dynOk = im Spiel bestätigt. */
+   GX3 1 (im Spiel: Antrieb I 120 kW), bei den übrigen Schiffen 1 (Annahme, im UI markiert). dynOk = im Spiel bestätigt. */
 const HULLS = [
   {id:'Matsushima', role:'Starter', price:43400, cargo:121, hi:2, mid:2, lo:2, cpu:38, net:78, hull:1300, armor:1300, spd:0, turn:14, tank:100, base:8, harness:'S', dyn:1, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
   {id:'Weasel', role:'Allrounder', price:120000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:175, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, dynOk:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
   {id:'Moskva', role:'Kampf', price:350000, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:228, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1, from:'Procyon', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
-  {id:'GX3', role:'Transport', price:350000, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:150, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
+  {id:'GX3', role:'Transport', price:350000, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:150, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, dynOk:true, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
   {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, from:'40 Eridani B', note:'Wiki: Bonus auf jede Ausbeute (Höhe nicht angegeben, nicht eingerechnet)', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
   {id:'Märzbach', role:'Luxus', price:7800000, cargo:60, hi:2, mid:3, lo:3, cpu:104, net:156, hull:1600, armor:1600, spd:60, turn:22, tank:120, base:12, harness:'M', dyn:1, from:'Procyon (Bau)', std:{drive:'Antrieb II', harness:'Kabelbaum M I', hi:[], mid:[], lo:['Batterie I']}}
 ];

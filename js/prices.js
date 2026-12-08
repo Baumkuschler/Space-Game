@@ -2,7 +2,7 @@
 "use strict";
 /* ---- Preise ---- */
 function sellNote() {
-  const s = sellPct(), src = s.src === 'eigen' ? 'eigener Wert' : s.src === 'gelernt' ? `aus ${s.n} deiner eingetragenen Verkaufspreise gelernt` : 'Annahme, bis du mindestens 3 Verkaufspreise einträgst';
+  const s = sellPct(), src = s.src === 'eigen' ? 'eigener Wert' : s.src === 'gelernt' ? `aus ${s.n} deiner eingetragenen Verkaufspreise gelernt` : 'im Spiel bestätigt bei normalem Lager (Station Mistral), bis du mindestens 3 Verkaufspreise einträgst';
   return `Gerechnet wird mit dem Verkaufspreis: ohne eigenen Eintrag ${fmt(s.pct)} % vom Wiki-Grundpreis (${src}). Mengenabschlag ${qtyOn() ? 'an: je mehr du an einer Station verkaufst, desto tiefer fällt der Preis, bis zum Wiki-Mindestpreis bei vollem Lager' : 'aus'} (Einstellungen im Tab „Preise“).`;
 }
 function sellCard() {
