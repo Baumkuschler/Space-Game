@@ -1,0 +1,8 @@
+{
+  "name": "space-game-rechner",
+  "private": true,
+  "description": "Handels- und Herstellungsrechner für space-game.gg",
+  "scripts": {
+    "test": "node --test"
+  }
+}
