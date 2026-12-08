@@ -55,11 +55,20 @@ tbody tr:hover td{background:color-mix(in srgb,var(--ac) 8%,transparent)}
 table.mini{min-width:0;width:100%}table.mini td,table.mini th{padding:5px 6px;cursor:default}
 .iss{padding:4px 0}.iss.err{color:var(--bad);font-weight:600}.iss.warn{color:#b8730a}.iss.info{color:var(--mut)}
 details.card summary{cursor:pointer;min-height:32px}
+.top>div:first-child{flex:1 1 420px}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end;justify-content:space-between}
+.gs{position:relative;flex:0 1 340px;min-width:240px;margin-bottom:8px}.gs input{width:100%}
+#gqr{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:20;max-height:60vh;overflow:auto}
+.gsr{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:transparent;cursor:pointer;min-height:40px}
+.gsr:hover,.gsr:focus{background:color-mix(in srgb,var(--ac) 12%,transparent)}
+th,td{padding:8px}h2{border-left:4px solid var(--ac);padding-left:8px}
+.tab{min-height:40px;padding:0 14px;font-size:.95rem}
 </style>
 </head>
 <body>
-<h1>🚀 Space Game – Handel &amp; Herstellung</h1>
-<div class="sub">Rechner für space-game.gg (Open Alpha). Rezepte aus dem inoffiziellen Fan-Wiki (Auswahl); Marktplätze und Volumen laut Wiki, Preise sind Platzhalter. Alles ist editierbar.</div>
+<div class="top"><div><h1>🚀 Space Game – All-in-One-Rechner</h1>
+<div class="sub">Handel, Herstellung, Inventar und Schiffs-Fitting für space-game.gg (0.6.1-alpha). Daten aus dem inoffiziellen Fan-Wiki; Preise trägst du ein. Alles ist editierbar.</div></div>
+<div class="gs"><input id="gq" type="search" autocomplete="off" placeholder="🔎 Ware, Modul, Schiff … (Strg+K)" aria-label="Schnellsuche"><div id="gqr" hidden></div></div></div>
 <div class="tabs" id="tabs"></div>
 <div id="p-trade" class="panel"></div>
 <div id="p-ship" class="panel"></div>
@@ -74,7 +83,7 @@ details.card summary{cursor:pointer;min-height:32px}
 <script>
 "use strict";
 const KEY = "sg_state_v2";
-const TABS = [["trade","Handel"],["ship","Schiffe & Fitting"],["make","Herstellen"],["crs","Cr/s"],["inv","Inventar-Planer"],["prices","Preise"],["rec","Empfehlung"],["data","Daten"]];
+const TABS = [["trade","💱 Handel"],["ship","🛠️ Schiffe & Fitting"],["make","🏭 Herstellen"],["crs","⏱️ Cr/s"],["inv","📦 Inventar-Planer"],["prices","🏷️ Preise"],["rec","⭐ Empfehlung"],["data","💾 Daten"]];
 const CATS = ["Erz","Zwischenprodukt","Endprodukt","Treibstoff"];
 const nf = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 2});
 const fmt = n => nf.format(n), money = n => fmt(n) + " Cr";
@@ -438,7 +447,12 @@ document.addEventListener('keydown', e => {
   } else if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) {
     e.preventDefault(); ui.tab = 'prices'; render();
     const q = document.getElementById('q'); if (q) q.focus();
-  }
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault(); const g = document.getElementById('gq'); g.focus(); g.select();
+  } else if (t.id === 'gq' && e.key === 'Enter') {
+    const first = document.querySelector('#gqr [data-act="gsGo"]'); if (first) { e.preventDefault(); first.click(); }
+  } else if (t.id === 'gq' && e.key === 'Escape') { t.value = ''; gsShow(''); }
+
 });
 
 /* ---- Handel ---- */
@@ -1831,6 +1845,35 @@ document.addEventListener('input', e => {
 /* Handel: Frachtraum des aktuellen Fittings als Preset */
 function fitCargoOpt() { const {h, f, s} = curFit(), c = Math.round(fitStats(h, f, s.au).cargo); return `<option value="${c}">Mein Fitting: ${esc(h.id)} (${fmt(c)} m³)</option>`; }
 
+/* ---- Schnellsuche (Kopfzeile): Waren, Rezepte, Module, Schiffe; springt in den passenden Tab ---- */
+function gsFind(q) {
+  q = q.trim().toLowerCase(); if (q.length < 2) return [];
+  const hit = t => t.toLowerCase().includes(q), r = [];
+  HULLS.filter(h => hit(h.id + ' ' + h.role)).forEach(h => r.push(['ship', h.id, '🛠️ Schiff', h.id + ' · ' + h.role]));
+  MODS.filter(m => hit(m.n)).forEach(m => r.push(['mod', m.n, '🧩 Modul', m.n]));
+  state.goods.filter(g => hit(g.name) && !MOD[g.name]).forEach(g => r.push(['good', g.name, '🏷️ Ware', g.name]));
+  RECS().filter(x => hit(recName(x))).forEach(x => r.push(['rec', recName(x), '⏱️ Rezept', recName(x) + ' · ' + (x.where || '')]));
+  return r.slice(0, 10);
+}
+function gsShow(q) {
+  const box = document.getElementById('gqr'), r = gsFind(q);
+  box.hidden = !r.length && q.trim().length < 2;
+  box.innerHTML = r.length ? r.map(([k, id, kind, l]) => `<button class="gsr" data-act="gsGo" data-k="${k}" data-id="${esc(id)}"><span class="rank">${kind}</span> ${esc(l)}</button>`).join('') : `<div class="rank" style="padding:8px">Nichts gefunden.</div>`;
+}
+function gsGo(t) {
+  const {k, id} = t.dataset;
+  if (k === 'ship') { shipState().id = id; ui.tab = 'ship'; }
+  else if (k === 'mod') { ui.tab = 'ship'; ui.sh.q = id; ui.sh.slot = ''; ui.sh.db = true; }
+  else if (k === 'good') { ui.tab = 'prices'; ui.q = id.toLowerCase(); }
+  else { ui.tab = 'crs'; ui.crs.q = id; }
+  try { localStorage.setItem('sg_tab', ui.tab); } catch (e) {}
+  const g = document.getElementById('gq'); g.value = ''; gsShow('');
+  save(); render(); window.scrollTo(0, 0);
+  if (k === 'mod') { const el = document.getElementById('sh-db'); if (el) el.scrollIntoView({block: 'start'}); }
+}
+document.addEventListener('input', e => { if (e.target.id === 'gq') gsShow(e.target.value); });
+document.addEventListener('click', e => { if (!e.target.closest('.gs')) { const b = document.getElementById('gqr'); if (b) b.hidden = true; } });
+
 /* ---- Daten ---- */
 function renderData() {
   return `<div class="card"><div class="row"><button class="b" data-act="export">Export als JSON</button><button class="b" data-act="copy">Kopieren</button><button class="b" data-act="import">Import aus JSON</button><button class="d" data-act="reset">Zurücksetzen</button></div>
@@ -1869,6 +1912,7 @@ document.addEventListener("click", e => {
   const a = t.dataset.act, v = id => document.getElementById(id).value;
   if (a === "ocrApply") return ocrApply();
   if (a === "ocrCancel") { ui.ocr = null; render(); return; }
+  if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
