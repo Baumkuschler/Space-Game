@@ -36,30 +36,63 @@ test('sell share is learned from entered sell prices (median) and can be overrid
   close(app.sellEst('Aluminium'), app.REF.Aluminium * 0.95);
 });
 
-test('sellRev: price falls from start to the wiki minimum at market depth, then the market stops buying', () => {
+test('sellRev follows the in-game stock curve: price × √(a ÷ (a + k)) down to the wiki minimum', () => {
   app.state = app.defaults();
-  const g = 'Eisen', p0 = 160, D = app.depth(g);
-  close(D, Math.max(20, 250000 / app.REF[g]));
-  const one = app.sellRev(g, p0, 1);
-  assert.ok(one.avg < p0 && one.avg > p0 * 0.99);
-  const full = app.sellRev(g, p0, D);
-  close(full.last, app.MINP[g]);
+  // Läufe, Station Mistral: Normalbestand 30, Startpreis 1.258 Cr, im Spiel gemessen
+  const g = 'Läufe', p0 = 1258;
+  assert.equal(app.nstock(g), 30);
+  const seen = [[1, 1258], [11, 1102], [21, 992], [31, 910]];           // Bestand 30/40/50/60 → Preis des nächsten Stücks
+  for (const [n, p] of seen) assert.ok(Math.abs(app.sellRev(g, p0, n).last - p) <= 1, `${n}: ${app.sellRev(g, p0, n).last}`);
+  // Verkaufsvorschau im Spiel: 170 Stück für 123.197 Cr, 140 Stück ab Bestand 60 für 91.343 Cr
+  close(app.sellRev(g, p0, 170).rev, 123197, 0.003);
+  close(app.sellRev(g, p0, 170).rev - app.sellRev(g, p0, 30).rev, 91343, 0.003);
+  // Markt nimmt bis zum Mindestpreis: im Spiel 170 Stück (Lager 30 → 200)
+  const D = app.depth(g, p0);
+  assert.ok(Math.abs(D - 170) < 2, String(D));
+  close(app.sellRev(g, p0, D).last, app.MINP[g], 0.01);
   const over = app.sellRev(g, p0, D * 2);
-  close(over.sold, D); close(over.rev, full.rev);
-  // concave: second half earns less than the first
-  const half = app.sellRev(g, p0, D / 2).rev;
-  assert.ok(full.rev - half < half);
+  close(over.sold, D); close(over.rev, app.sellRev(g, p0, D).rev);
   app.state.settings.qtyOff = true;
   close(app.sellRev(g, p0, 1000).rev, p0 * 1000);
 });
 
-test('calibDepth inverts the average price shown in the game', () => {
+test('other in-game sell previews are reproduced; market cap from the wiki minimum is within 15 %', () => {
+  app.state = app.defaults();
+  close(app.sellRev('Kabelbaum S I', 935, 25).rev, 15652, 0.003);
+  close(app.sellRev('Spulen', 722, 222).rev, 92226, 0.003);
+  close(app.sellRev('Schaltkreise', 675, 200).rev, 675 * 200 * 0.6, 0.15);   // plausibility only
+  // Höchstmenge im Spiel (Lager voll): Leiterkabel 340, Schaltkreise 260, Kabelbaum S I 25
+  for (const [g, p0, max] of [['Leiterkabel', 314, 340], ['Schaltkreise', 675, 260], ['Kabelbaum S I', 935, 25]]) {
+    const D = app.depth(g, p0);
+    assert.ok(D <= max + 1 && D >= max * 0.85, `${g}: ${D} vs ${max}`);
+  }
+});
+
+test('sellBatch: portion size for an accepted loss on the last unit', () => {
+  app.state = app.defaults();
+  const g = 'Läufe', p0 = 1258;   // a = 33
+  const b10 = app.sellBatch(g, p0, 0.1);
+  assert.equal(b10.n, 8);          // 33 × (1/0,81 − 1) = 7,7 → Stück 0 … 7
+  assert.ok(b10.last >= p0 * 0.9 - 1e-9);
+  assert.ok(app.sellRev(g, p0, b10.n + 1).last < p0 * 0.9);
+  const all = app.sellBatch(g, p0, 1);
+  close(all.n, app.depth(g, p0));
+  assert.equal(app.sellBatch(g, p0, 0).n, 1);
+});
+
+test('calibStock inverts the average price shown in the game; own entry wins', () => {
   app.state = app.defaults();
   const g = 'Nickel', p0 = 330;
-  app.state.depth = {[g]: 1234};
-  const avg = app.sellRev(g, p0, 500).avg;
-  close(app.calibDepth(g, p0, 500, avg), 1234, 1e-4);
-  assert.equal(app.calibDepth(g, p0, 500, p0), Infinity);
+  app.state.nstock = {[g]: 77};
+  assert.equal(app.nstock(g), 77);
+  const avg = app.sellRev(g, p0, 100).avg;
+  close(app.calibStock(g, p0, 100, avg), 77, 1e-4);
+  assert.equal(app.calibStock(g, p0, 100, p0), Infinity);
+  app.state = app.defaults();
+  assert.equal(app.nstock('Nickel'), 40);
+  app.state.settings.nstockDef = 100;
+  assert.equal(app.nstock('Nickel'), 100);
+  assert.equal(app.nstock('Läufe'), 30);
 });
 
 test('planInv sells with quantity discount and respects market depth', () => {

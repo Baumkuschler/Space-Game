@@ -55,14 +55,22 @@ const volGuess = g => g.id === g.name && g.vol === 1 && !(g.id in VOL);
    - Verkaufen füllt das Lager, der Preis fällt. Ist das Lager voll, kauft der Markt nicht mehr alles.
    Im Spiel abgelesen (Station Mistral, tau Ceti, Video 08.12.2026): bei normalem Lager ist Kaufen = Grundpreis × 1,15
    und Verkaufen = Grundpreis × 0,85 (alle 20 geprüften Waren auf ±1 Cr). Messwerte und Lagerformel: docs/marktmessung.md.
-   Annahmen (nicht offiziell, in „Preise“ einstellbar und kalibrierbar):
+   Lagerformel, gemessen an 5 Waren (59 Einzelpreise und 15 Verkaufsvorschauen auf ±1 Cr bzw. ±0,3 %):
+     Preis des k-ten verkauften Stücks (k ab 0) = Startpreis × √(a ÷ (a + k)), a = Normalbestand + A_OFF.
+     Der Preis hängt nur vom Lagerbestand ab: Einzelverkäufe bringen genau so viel wie ein großer Verkauf.
+     Der Markt nimmt nur, solange der Preis über Min. liegt (passt zu den Höchstmengen im Spiel, ±15 %).
+   Annahmen (in „Preise“ einstellbar und kalibrierbar):
    - Ohne eingetragenen Verkaufspreis gilt ein fester Anteil vom Grundpreis (SELL_DEF %, im Spiel bestätigt), oder der
      Median deiner eingetragenen Verkaufspreise ÷ Grundpreis, sobald mindestens 3 Einträge da sind.
-   - Der Preis fällt je verkauftem Stück um denselben Faktor (geometrisch) vom Startpreis bis Min.;
-     Min. ist nach D Stück erreicht (Markttiefe). Ohne Kalibrierung: D = DEPTH_DEF Cr Warenwert ÷ Grundpreis, mindestens DEPTH_MIN Stück.
-   - Jeder Verkauf startet bei Normalbestand; wie schnell sich das Lager danach erholt, ist unbekannt. */
+   - Normalbestand: gemessen für die Waren in NSTOCK, sonst NSTOCK_DEF (häufigster Wert) oder eigener Eintrag.
+   - Ein eingetragener Verkaufspreis gilt als Preis bei Normalbestand.
+   - Das Lager erholt sich in Schritten (beobachtet etwa jede Minute, bei Läufen 20 Stück); nicht eingerechnet. */
 const MINP = Object.fromEntries(`Antriebskern|1173;Energieblock|748;Rumpfsegment|1615;Steuereinheit|629;Düsen|329;Emitter|1173;Fokuslinse|199;Harte Fokuslinse|226;Läufe|507;Leiterkabel|126;Photozellen|180;Präzisionslinse|294;Schaltkreise|270;Speicherzellen|296;Spulen|289;Strukturplatten|144;Träger|286;Frachtcontainer L|18174;Frachtcontainer M|6315;Frachtcontainer S|1807;Sicherheitscontainer L|31408;Sicherheitscontainer M|10904;Sicherheitscontainer S|3157;Echter Kaffee|602;Eingeschlossenes Gas|1205;Erd-Whisky|1205;Flugschreiber|2410;Kristallgeode|1004;Medizinkiste|723;Meteoriteneisen|1406;Papierbuch|803;Saatgut-Tresor|884;Schallplatte|1004;Sternenstaub-Phiole|803;Stilles Auge|10854;Versiegelte Frachtkapsel|3213;Xeno-Datenkern|2008;Xeno-Glyphenplatte|1607;Xeno-Kondensator|1004;Xeno-Resonator|1205;Abbau-Fahrzeug|11577;Abwehr-Booster|2302;Angriffs-Booster|2302;Arbeitsklon|23;Bergbau-Booster|2302;Biomasse-Startkultur|748;Dünger|9;Flug-Booster|2302;Forschungsstation|46307;Fruchtbare Erde|8;Gangknoten|2892;Gangstück|264;Gewächshaus|69460;Hanf|64;Hanfsamen|193;Heilkraut|109;Heilkrautsamen|328;Insektenfarm|34730;Klonkammer|17344;Klonzentrum|69460;Luftkuppel|11577;Mischanlage|23153;Mühle|17344;Pflanzenreste|11;Protein|23;Rohboden|2;Solarfeld|17344;Verwaltungszentrum|69460;Wasserpumpe|46307;Weizen|73;Weizensaat|220;Weizenschrot|89;Alien-Bruchstück|2006;Alien-Kristall|533;Alien-Kristallsplitter|36;Beschädigte Ionenkanone I|2526;Metallsplitter|62;Wrackteile|711;Aluminium|82;Deuterium|918;Eisen|63;Helium-3|850;Kohlenstoff|75;Nickel|126;Sauerstoff|31;Schlacke|7;Schwefel|29;Silizium|68;Wasser|41;Abbauverstärker|3892;AM-Raketenwerfer I|13664;AM-Raketenwerfer II|35167;Antrieb I|732;Antrieb II|35839;Ausrichthilfe|4604;Batterie I|5650;Batterie II|35839;Bergbaulaser I|5650;Bergbaulaser II|35839;Deflektor-Härter|13888;Deflektor-Modul I|23295;Deflektor-Modul II|133131;Deflektor-Nachlader|132529;Deflektor-Taktgeber|9184;Deflektorverstärker I|11424;Deflektorverstärker II|114799;Dynamo-Regler|3955;Energieverstärker|2741;Frachtraumerweiterung I|5650;Frachtraumerweiterung II|35839;Großer Sammler|4394;Ionenfokussierer|3264;Ionenkanone I|13440;Ionenkanone II|36735;Kabelbaum L I|16352;Kabelbaum L II|73928;Kabelbaum M I|7952;Kabelbaum M II|37631;Kabelbaum S I|460;Kabelbaum S II|35839;Kühlkörper I|5231;Kühlkörper II|85648;Langrohr-Ionenkanone|95866;Leichtbaustreben|6487;Nachbrenner|5859;Nachführrechner|4604;Nanitenreparatur|4813;Panzerplatte I|7533;Panzerplatte II|38303;Railgun I|13664;Railgun II|37183;Railgun-Stabilisator|5441;Raketenlenkung|4394;Reichweitenverstärker|3683;Resistenzbeschichtung Antimaterie I|5231;Resistenzbeschichtung Antimaterie II|32703;Resistenzbeschichtung Ballistik I|5859;Resistenzbeschichtung Ballistik II|34495;Resistenzbeschichtung Ionen I|15456;Resistenzbeschichtung Ionen II|137338;Schmelze an Bord I|5650;Schrottschneider|7533;Schubverstärker|5859;Solarzelle I|6487;Sprungantrieb I|104529;Stasis-Netz|4122;Strukturverstärkung|6068;Waffenverstärker|3620;Warp-Stabilisator|5441;Warp-Störer I|4813;Warp-Störer II|94063;Zielmarkierer|3223;Zielrechner|4604;Eisen-Nickel-Erz|35;Große Schrottteile|136;Helium-3-Erz|52;Kohlenstoff-Erz|24;Kometeneis|17;Rohschrott|22;Silikatgestein|23;Falke|85;Geschosse (Eisenkern)|5;Naniten-Paste|333;Sprungtank|330;Strukturpaste|167;Treibstoff (CO/O₂)|34`.split(';').map(x => x.split('|')).map(([n, v]) => [n, +v]));
-const SELL_DEF = 85, DEPTH_DEF = 250000, DEPTH_MIN = 20;
+const SELL_DEF = 85, NSTOCK_DEF = 40, A_OFF = 3;
+/* Normalbestand je Ware, abgelesen in Station Mistral (Spalte „Bestand“, 08.12.2026) */
+const NSTOCK = {'Kabelbaum S I': 5, 'Kabelbaum S II': 2, 'Kabelbaum M I': 5, 'Kabelbaum M II': 2, 'Kabelbaum L I': 2, 'Antrieb I': 5, 'Antrieb II': 2, 'Sprungantrieb I': 1,
+  'Leiterkabel': 60, 'Strukturplatten': 60, 'Schaltkreise': 40, 'Spulen': 40, 'Träger': 40, 'Harte Fokuslinse': 40, 'Präzisionslinse': 40, 'Emitter': 40,
+  'Speicherzellen': 40, 'Photozellen': 40, 'Fokuslinse': 35, 'Läufe': 30, 'Düsen': 30};
 let sellMemo = null;
 function sellPct() {
   const st = state.settings || {}, n = Object.keys(state.prices).length;
@@ -77,31 +85,49 @@ function sellPct() {
 /* geschätzter Verkaufspreis (1. Stück) ohne eigenen Eintrag */
 const sellEst = g => REF[g] ? Math.round(REF[g] * sellPct().pct) / 100 : null;
 const qtyOn = () => !(state.settings && state.settings.qtyOff);
-/* Markttiefe: Stück bis das Lager voll ist (eigene Kalibrierung je Ware, sonst aus Cr-Wert) */
-function depth(g) {
-  const d = state.depth && state.depth[g];
+/* Normalbestand einer Ware: eigener Eintrag, sonst gemessen, sonst Standard */
+function nstock(g) {
+  const d = state.nstock && state.nstock[g];
   if (d > 0) return d;
-  const c = state.settings && state.settings.depthCr > 0 ? state.settings.depthCr : DEPTH_DEF;
-  return REF[g] && MINP[g] ? Math.max(DEPTH_MIN, c / REF[g]) : Infinity;
+  if (NSTOCK[g]) return NSTOCK[g];
+  return state.settings && state.settings.nstockDef > 0 ? state.settings.nstockDef : NSTOCK_DEF;
 }
-/* Erlös beim Verkauf von q Stück mit Startpreis p0: {rev, sold, avg, last} */
+/* Σ √(a ÷ (a + k)) für k = 0 … s−1 (Mittelpunktsregel, genau auf < 0,1 % ab a ≥ 4) */
+const sqSum = (a, s) => s > 0 ? 2 * Math.sqrt(a) * (Math.sqrt(a + s - 0.5) - Math.sqrt(a - 0.5)) : 0;
+/* Markttiefe: so viele Stück nimmt der Markt ab Startpreis p0, bis der Preis auf Min. fällt */
+function depth(g, p0 = sellEst(g)) {
+  if (!MINP[g] || !(p0 > 0)) return Infinity;
+  if (p0 <= MINP[g]) return 0;
+  const a = nstock(g) + A_OFF;
+  return a * ((p0 / MINP[g]) ** 2 - 1);
+}
+/* Erlös beim Verkauf von q Stück mit Startpreis p0 (bei Normalbestand): {rev, sold, avg, last} */
 function sellRev(g, p0, q) {
   if (p0 == null || !(q > 0)) return {rev: p0 == null ? null : 0, sold: 0, avg: p0, last: p0};
-  const D = qtyOn() ? depth(g) : Infinity, r = MINP[g] ? Math.min(1, MINP[g] / p0) : 1;
-  if (!isFinite(D) || r >= 1) return {rev: p0 * q, sold: q, avg: p0, last: p0};
-  const s = Math.min(q, D), t = s / D, rev = p0 * D * (r ** t - 1) / Math.log(r);
-  return {rev, sold: s, avg: rev / s, last: p0 * r ** t};
+  const D = qtyOn() ? depth(g, p0) : Infinity;
+  if (!isFinite(D)) return {rev: p0 * q, sold: q, avg: p0, last: p0};
+  const a = nstock(g) + A_OFF, s = Math.min(q, D);
+  if (!(s > 0)) return {rev: 0, sold: 0, avg: p0, last: p0};
+  const rev = p0 * sqSum(a, s);
+  return {rev, sold: s, avg: rev / s, last: p0 * Math.sqrt(a / (a + Math.max(0, s - 1)))};
 }
-/* Kalibrierung aus der Verkaufsvorschau im Spiel: Startpreis p0, Menge q, Ø-Preis avg → Markttiefe D */
-function calibDepth(g, p0, q, avg) {
-  const r = MINP[g] ? Math.min(1, MINP[g] / p0) : 1;
-  if (!(p0 > 0 && q > 0 && avg > 0) || r >= 1) return null;
-  const h = t => (r ** t - 1) / (t * Math.log(r)), want = avg / p0;
-  if (want >= h(1e-9) - 1e-9) return Infinity;
-  if (want <= h(1)) return q;
-  let lo = 1e-9, hi = 1;
-  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (h(m) > want) lo = m; else hi = m; }
-  return q / ((lo + hi) / 2);
+/* Portion je Verkauf: so viele Stück, dass das letzte höchstens loss (0..1) unter dem Startpreis liegt.
+   loss ≥ 1 = alles, was der Markt nimmt. */
+function sellBatch(g, p0, loss) {
+  const D = qtyOn() ? depth(g, p0) : Infinity, a = nstock(g) + A_OFF;
+  let n = loss >= 1 ? D : Math.floor(a * (1 / (1 - loss) ** 2 - 1) + 1e-9) + 1;
+  n = Math.max(1, Math.min(n, D));
+  return {n, ...sellRev(g, p0, n)};
+}
+/* Kalibrierung aus der Verkaufsvorschau im Spiel: Startpreis p0, Menge q, Ø-Preis avg → Normalbestand */
+function calibStock(g, p0, q, avg) {
+  if (!(p0 > 0 && q > 0 && avg > 0) || avg > p0) return null;
+  const want = avg / p0, h = a => sqSum(a, q) / q;
+  let lo = 0.6, hi = 1e7;
+  if (want >= h(hi)) return Infinity;
+  if (want <= h(lo)) return lo - A_OFF;
+  for (let i = 0; i < 100; i++) { const m = Math.sqrt(lo * hi); if (h(m) < want) lo = m; else hi = m; }
+  return Math.max(0, (lo + hi) / 2 - A_OFF);
 }
 /* Warnt bei Zahlendrehern: Preis weicht mehr als Faktor 4 vom Wiki-Grundpreis ab */
 const refWarn = (g, v) => !!REF[g] && v != null && (v < REF[g] / 4 || v > REF[g] * 4);
@@ -116,7 +142,9 @@ function sanitize(s) {
   s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
   s.val = s.val && typeof s.val === 'object' ? s.val : {};
   s.base = s.base && typeof s.base === 'object' ? s.base : {};
-  s.depth = s.depth && typeof s.depth === 'object' ? s.depth : {};
+  /* alte Markttiefe-Kalibrierung (geometrisches Modell) passt nicht zur gemessenen Lagerformel */
+  delete s.depth; if (s.settings) delete s.settings.depthCr;
+  s.nstock = s.nstock && typeof s.nstock === 'object' ? s.nstock : {};
   s.settings = Object.assign({cargo: 100, travel: {}}, s.settings || {});
   if (!(s.settings.cargo > 0)) s.settings.cargo = 100;
   if (!s.settings.travel || typeof s.settings.travel !== 'object') s.settings.travel = {};

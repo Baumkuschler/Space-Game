@@ -81,6 +81,32 @@ function renderVal() {
   h += `<div class="card"><div class="row"><label>Ware hinzufügen<select id="val-add-good">${opts(gs, '')}</select></label><label>Menge<input id="val-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="valAdd">Hinzufügen</button></div></div>`;
   return h + `<div id="val-results">${valResults()}</div>`;
 }
+/* Verkaufen in Portionen: Verlust-Grenze für das letzte Stück einer Portion */
+const LOSS_OPTS = [[0.05, '5 %'], [0.1, '10 %'], [0.15, '15 %'], [0.2, '20 %'], [0.3, '30 %'], [0.5, '50 %'], [1, 'egal – alles auf einmal']];
+const LOSS_DEF = 0.1;
+const sellLoss = () => { const v = state.settings && state.settings.sellLoss; return LOSS_OPTS.some(([x]) => x === v) ? v : LOSS_DEF; };
+/* Plan für eine Ware: Portionsgröße n, Anzahl Portionen, Erlös mit Erholung dazwischen vs. alles auf einmal */
+function batchPlan(g, p0, q, loss) {
+  const b = sellBatch(g, p0, loss), n = Math.max(1, Math.floor(b.n)), full = Math.floor(q / n), rest = q - full * n;
+  const rev = full * sellRev(g, p0, n).rev + sellRev(g, p0, rest).rev, once = sellRev(g, p0, q);
+  return {n: Math.min(n, q), runs: Math.ceil(q / n), avg: sellRev(g, p0, Math.min(n, q)).avg, last: sellRev(g, p0, Math.min(n, q)).last, rev, once: once.rev, onceLeft: q - once.sold, wait: Math.ceil(n / 20)};
+}
+function sellTips(V) {
+  const L = sellLoss(), sn = id => esc(state.stations.find(s => s.id === id)?.name || id);
+  let h = `<h2>So verkaufst du am besten</h2><div class="card"><div class="row"><label>Wie viel darf das letzte Stück einer Portion unter dem Normalpreis liegen?<select id="val-loss">${LOSS_OPTS.map(([v, l]) => `<option value="${v}"${v === L ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+  <ul class="sub" style="margin:8px 0 0 18px;padding:0">
+  <li><b>Nicht einzeln klicken:</b> Der Preis hängt nur davon ab, wie voll das Lager ist. 10 Einzelverkäufe bringen genau dasselbe wie 10 Stück auf einmal. Stell gleich die Menge aus der Tabelle ein.</li>
+  <li><b>In Portionen verkaufen:</b> Portion verkaufen, dann warten, bis die Spalte „Bestand“ im Markt wieder auf dem Normalwert ist. Das Lager erholt sich in Schritten, im Spiel etwa jede Minute (bei Läufen 20 Stück je Schritt). Die Wartezeit unten ist eine Faustregel daraus.</li>
+  <li><b>Abwechseln:</b> Jede Ware hat ihr eigenes Lager. Während eine Ware sich erholt, verkaufst du die nächste.</li>
+  <li><b>Große Mengen verteilen:</b> Jede Station hat ihr eigenes Lager (Spalte „Aufgeteilt“ weiter oben).</li>
+  <li>Je kleiner die Verlust-Grenze, desto mehr bekommst du je Stück, aber desto öfter musst du warten.</li></ul></div>`;
+  const rows = V.items.filter(x => x.best && x.per[x.best].p0 > 0).map(x => ({x, p0: x.per[x.best].p0, P: batchPlan(x.g, x.per[x.best].p0, x.q, L)}));
+  if (!rows.length) return h;
+  const tot = rows.reduce((t, r) => t + r.P.rev, 0), once = rows.reduce((t, r) => t + r.P.once, 0);
+  h += `<div class="tw"><table style="min-width:760px"><thead><tr><th>Ware</th><th>Menge</th><th>Station</th><th>Stück je Portion</th><th>Portionen</th><th>Ø-Preis / letztes Stück</th><th>Warten je Portion</th><th>Erlös in Portionen</th><th>Alles auf einmal</th></tr></thead><tbody>${rows.map(({x, p0, P}) => `<tr><td>${esc(G(x.g)?.name || x.g)}</td><td>${fmt(x.q)}</td><td>${sn(x.best)}</td><td><b>${fmt(P.n)}</b></td><td>${fmt(P.runs)}</td><td>${money(Math.round(P.avg))} / ${money(Math.round(P.last))}<br><span class="rank">Normal ${money(Math.round(p0))}</span></td><td>${P.runs > 1 ? '≈ ' + fmt(P.wait) + ' min' : '–'}</td><td><b>${money(Math.round(P.rev))}</b></td><td>${money(Math.round(P.once))}${P.onceLeft > 0.5 ? `<br><span class="u">${fmt(Math.round(P.onceLeft))} nimmt der Markt nicht</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+  <div class="sub">Mit Portionen und Warten: <b>${money(Math.round(tot))}</b> statt ${money(Math.round(once))} auf einmal (${once > 0 ? '+' + fmt(Math.round((tot / once - 1) * 100)) + ' %' : ''}). Gerechnet an der besten Station je Ware, mit voller Erholung zwischen den Portionen. Normalbestand je Ware: gemessen oder ${fmt(state.settings.nstockDef > 0 ? state.settings.nstockDef : NSTOCK_DEF)} Stück (einstellbar im Tab „Preise“).</div>`;
+  return h;
+}
 function valResults() {
   const V = valueInv(state.val || {});
   if (!V.items.length) return '';
@@ -98,8 +124,13 @@ function valResults() {
   /* Je Ware */
   const sn = id => esc(state.stations.find(s => s.id === id)?.name || id);
   h += `<h2>Je Ware</h2><div class="tw"><table style="min-width:760px"><thead><tr><th>Ware</th><th>Menge</th><th>Beste Station</th><th>Aufgeteilt</th>${sts.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${V.items.map(x => `<tr><td>${nm(x.g)}</td><td>${fmt(x.q)}</td><td>${x.best ? `<b>${sn(x.best)}</b><br><span class="rank">${x.per[x.best].est ? '≈ ' : ''}${money(Math.round(x.bestRev))}</span>` : '–'}</td><td>${Object.keys(x.split.at).length ? `${Object.entries(x.split.at).map(([id, n]) => fmt(n) + '× ' + sn(id)).join('<br>')}<br><span class="rank">${money(Math.round(x.split.rev))}</span>` : '–'}</td>${sts.map(s => { const p = x.per[s.id]; return `<td${x.best === s.id ? ' style="font-weight:600"' : ''}>${p.rev == null ? '<span class="u">kein Preis</span>' : `${p.est ? '≈ ' : ''}${money(Math.round(p.rev))}<br><span class="rank">${p.est ? '≈ ' : ''}${fmt(Math.round(p.p0 * 10) / 10)} → Ø ${fmt(Math.round(p.avg * 10) / 10)}${p.sold < x.q ? ' · ' + fmt(Math.round(x.q - p.sold)) + ' unverkauft' : ''}</span>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><div class="sub">≈ = geschätzter Preis (kein eigener Verkaufspreis eingetragen). Zahl unter dem Erlös: Verkaufspreis 1. Stück → Ø Preis über die Menge. „Aufgeteilt“: jede Station hat ihr eigenes Lager, große Mengen bringen verteilt mehr (nur wenn es mindestens 2 % mehr bringt; Reisezeit nicht eingerechnet). Eigene Preise trägst du unter „Preise“ ein, dann wird die Bewertung genauer.</div>`;
-  return h;
+  return h + sellTips(V);
 }
+document.addEventListener('change', e => {
+  if (!e.target || e.target.id !== 'val-loss') return;
+  state.settings.sellLoss = parseFloat(e.target.value); save();
+  const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults();
+});
 /* Mengen live ändern, ohne den Fokus zu verlieren */
 document.addEventListener('input', e => {
   const t = e.target;

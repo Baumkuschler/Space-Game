@@ -52,3 +52,8 @@ bremst dann ab (Tempo ≈ Restweg je Sekunde). Gesamt ~47 s. Warp-Treibstoff 3,8
 ## Raffinerie Vulkan
 Eisen-Nickel-Erz schmelzen: 40 Erz → 25 Eisen + 7 Nickel, 40 s je Durchgang, Ausbeute 90 %, Gebühr 722 Cr
 (stimmt mit den Rezeptdaten überein).
+
+## Im Rechner (seit 08.12.2026)
+Mengenabschlag rechnet mit der Wurzelkurve oben (`sellRev`, `depth`, `nstock` in js/core.js); Normalbestand gemessen
+(Tabelle `NSTOCK`), sonst 40 Stück oder eigener Eintrag im Tab „Preise“. Der Markt nimmt bis zum Wiki-Mindestpreis.
+Tab „Verkaufswert“ zeigt Portionsgröße je Ware für eine wählbare Verlust-Grenze (`sellBatch`, `batchPlan`).
