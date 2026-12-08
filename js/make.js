@@ -188,10 +188,11 @@ function renderMake() {
     {k:"be", l:"Break-even", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)}
   ];
   return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label>${ySel()}</div>
-  <div class="sub">Zutaten-Quelle je Ware (Kosten werden aus Zutatenpreisen berechnet; „Selbst abbauen“ = 0 Cr):</div>
-  <div class="row">${ings.map(g => `<label>${esc(g.name)}<select data-mode="${g.id}">
-    <option value="buy"${(state.mode[g.id] || "buy") === "buy" ? " selected" : ""}>Kaufen (Marktpreis)</option>
+  <div class="sub">Gerechnet wird überall gleich: Zutaten zum <b>Kaufpreis</b> (eingetragen, sonst ${fmt(buyPct())} % vom Grundpreis), Ergebnisse zum <b>Verkaufspreis</b> (eingetragen, sonst ${fmt(sellPct().pct)} %).</div>
+  <details class="fold sub-fold"${ui.open?.src ? ' open' : ''} data-fold="src"><summary><b>Zutaten-Quelle je Ware</b> <span class="rank">${(() => { const n = ings.filter(g => (state.mode[g.id] || 'buy') !== 'buy').length; return n ? fmt(n) + ' abweichend von „Kaufen“' : 'alle: Kaufen zum Kaufpreis'; })()} · aufklappen zum Ändern</span></summary><div class="sub">„Selbst abbauen“ = 0 Cr, „Herstellen“ = über das günstigste Rezept.</div>
+  <div class="row srcgrid">${ings.map(g => `<label>${esc(g.name)}<select data-mode="${g.id}">
+    <option value="buy"${(state.mode[g.id] || "buy") === "buy" ? " selected" : ""}>Kaufen (Kaufpreis)</option>
     <option value="mine"${state.mode[g.id] === "mine" ? " selected" : ""}>Selbst abbauen (0 Cr)</option>
     ${RECS().some(r => outsOf(r).some(o => o.good === g.id)) ? `<option value="make"${state.mode[g.id] === "make" ? " selected" : ""}>Herstellen (Rezept)</option>` : ""}
-  </select></label>`).join("")}</div></div>` + (rows.length ? tbl(cols, rows, "make") : HINT) + smeltTable();
+  </select></label>`).join("")}</div></details></div>` + (rows.length ? tbl(cols, rows, "make") : HINT) + smeltTable();
 }

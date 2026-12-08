@@ -13,11 +13,11 @@ test('every good with a wiki base price has a wiki minimum below it (except fixe
   }
 });
 
-test('without entries the sell price is the default share of the base price; buy stays at base', () => {
+test('without entries the sell price is 85 % and the buy price 115 % of the base price', () => {
   app.state = app.defaults();
   assert.equal(app.sellPct().src, 'Annahme');
   close(app.price('Eisen', 'tau', 'sell'), app.REF.Eisen * 0.85);
-  assert.equal(app.price('Eisen', 'tau', 'buy'), app.REF.Eisen);
+  close(app.price('Eisen', 'tau', 'buy'), app.REF.Eisen * 1.15);
   app.state.prices['Eisen|tau'] = {sell: 150, buy: 200, ts: Date.now()};
   assert.equal(app.price('Eisen', 'tau', 'sell'), 150);
 });

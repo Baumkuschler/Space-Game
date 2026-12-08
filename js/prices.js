@@ -10,6 +10,7 @@ function sellCard() {
   const ex = 'Läufe', exP = sellEst(ex), exD = depth(ex, exP), exR = n => sellRev(ex, exP, n);
   return `<h2>Verkaufspreis und Mengenabschlag</h2><div class="card"><div class="row">
   <label>Verkaufspreis ohne Eintrag (% vom Grundpreis)<input inputmode="decimal" data-set="sellPct" placeholder="automatisch: ${fmt(auto.src === 'eigen' ? SELL_DEF : auto.pct)}" value="${num(st.sellPct) && st.sellPct > 0 ? String(st.sellPct).replace('.', ',') : ''}"></label>
+  <label>Kaufpreis ohne Eintrag (% vom Grundpreis)<input inputmode="decimal" data-set="buyPct" placeholder="${fmt(BUY_DEF)} (gemessen)" value="${num(st.buyPct) && st.buyPct > 0 ? String(st.buyPct).replace('.', ',') : ''}"></label>
   <label>Normalbestand, wenn nicht gemessen (Stück)<input inputmode="decimal" data-set="nstockDef" placeholder="${fmt(NSTOCK_DEF)}" value="${st.nstockDef > 0 ? st.nstockDef : ''}"></label>
   <label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-qty${qtyOn() ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Mengenabschlag einrechnen</label></div>
   <div class="sub">${sellNote()}</div>
@@ -54,7 +55,7 @@ function priceRows(goods) {
     const p = state.prices[g.id + "|" + s.id], k = g.id + "|" + s.id;
     const old = p && Date.now() - p.ts > 864e5;
     const v = x => p && num(p[x]) ? String(p[x]).replace(".", ",") : "";
-    return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${refTxt(g.id)}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${sellEst(g.id) ? '≈ ' + fmt(sellEst(g.id)) : ''}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Schätzung" : "–"}</small></div></td>`;
+    return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${buyEst(g.id) ? '≈ ' + fmt(buyEst(g.id)) : ''}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${sellEst(g.id) ? '≈ ' + fmt(sellEst(g.id)) : ''}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Schätzung" : "–"}</small></div></td>`;
   }).join("")}</tr>`).join("") || `<tr><td colspan="${state.stations.length + 1}" class="u">Keine Ware passt zu den Filtern.</td></tr>`;
 }
 function pricesRest() {

@@ -104,6 +104,7 @@ document.addEventListener("click", e => {
   if (a === 'download') { download(); return; }
   if (a === 'calib') { calib(); return; }
   if (a === 'calDel') { delete state.nstock[t.dataset.id]; save(); render(); return; }
+  if (a === 'invOpt') { const i = +t.dataset.i, os = invOptCached(); if (os[i]) { ui.inv.lam = os[i].lam; invRefresh(); } return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
   if (a === "crsSel") { ui.crsSel = ui.crsSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('crs-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
   if (a === "addGood") {
@@ -209,7 +210,7 @@ document.addEventListener("change", e => {
   else if (d.set) {
     const v = parseNum(t.value);
     if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
-    else if (d.set === "sellPct" || d.set === "nstockDef") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
+    else if (d.set === "sellPct" || d.set === "buyPct" || d.set === "nstockDef") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
     else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
   } else if (d.edit) {
     const [kind, id, field] = d.edit.split("|"), o = kind === "good" ? G(id) : S(id);
