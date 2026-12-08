@@ -808,7 +808,8 @@ function planInv() {
   const fees = plan.reduce((s, p) => s + p.k * (p.r.fee || 0), 0);
   const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => ({g, q, p: pr(g), rev: pr(g) == null ? null : q * pr(g)})).sort((a, b) => (b.rev || 0) - (a.rev || 0));
   const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
-  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + q * (pr(g) || 0), 0), total: sells.reduce((s, x) => s + (x.rev || 0), 0) - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+  const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
+  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + q * (pr(g) || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
 }
 /* Inventar-Screenshot auslesen */
 async function ocrText(blob) {
@@ -1167,7 +1168,12 @@ function invResults() {
   const P = planInv();
   if (P.error) return `<div class="hint">Die Berechnung war nicht m\u00f6glich (zyklische Rezepte?). Bitte Anlagen oder Stufe einschr\u00e4nken.</div>`;
   const nm = g => esc(G(g)?.name || g), tot = Object.values(P.secs).reduce((a, b) => a + b, 0);
-  let h = `<h2>Ergebnis</h2><div class="card" style="border:2px solid var(--ac)"><b>Gesamtbilanz</b><div class="row" style="gap:28px;margin-top:8px"><div>Alles direkt verkaufen<br><b>${money(P.base)}</b></div><div>Optimale Verarbeitung<br><b>${money(P.total)}</b></div><div>Mehrgewinn<br>${gain(P.total - P.base, ' Cr')}</div><div>Geb\u00fchren<br>${money(P.fees)}</div><div>Zeit (nacheinander)<br>${fmtT(tot)}</div></div>${P.missing.length ? `<div class="sub"><span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span></div>` : ''}</div>`;
+  const cell = (l, v, b) => `<div>${l}<br>${b ? '<b>' + v + '</b>' : v}</div>`;
+  let h = `<h2>Ergebnis</h2><div class="card" style="border:2px solid var(--ac)"><b>Gesamtbilanz</b>`
+    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Verkaufserlös nach Verarbeitung', money(P.gross))}${cell('− Gebühren (Anlagen)', money(P.fees))}${cell('= Reinerlös mit Verarbeitung', money(P.total), 1)}</div>`
+    + `<div class="row" style="gap:28px;margin-top:8px">${cell('Reinerlös ohne Verarbeitung (alles direkt verkaufen)', money(P.base), 1)}${cell('Mehrgewinn durch Verarbeitung', gain(P.total - P.base, ' Cr'))}${cell('Zeit (nacheinander)', fmtT(tot))}</div>`
+    + `<div class="sub">Gebühren = Nutzungsgebühr der Fabrik/Raffinerie je Durchgang (aus der Wiki). Sie sind im Reinerlös bereits abgezogen. Du brauchst sie als Bargeld vorab (bzw. während der Produktion) und bekommst sie über den höheren Verkaufserlös zurück. Dein Bestand gilt als bereits vorhanden, daher zählen keine Einkaufskosten.</div>`
+    + `${P.missing.length ? `<div class="sub"><span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span></div>` : ''}</div>`;
   /* Produktionsplan, getrennt nach Anlage (Schrittnummern gelten \u00fcber alle Anlagen) */
   const steps = P.plan.map((p, i) => ({...p, n: i + 1})), order = [...FAC.map(f => f[0]), ...new Set(steps.map(p => p.r.where).filter(w => !FAC.some(f => f[0] === w)))];
   h += `<h2>Produktionsplan</h2>`;
@@ -1182,7 +1188,7 @@ function invResults() {
   const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
   h += `<h2>Material-Bilanz</h2><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
   /* Verkaufsliste */
-  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">Summe ${money(P.sells.reduce((s, x) => s + (x.rev || 0), 0))} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b></div></div>`;
+  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
   return h;
 }
 
