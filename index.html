@@ -286,7 +286,7 @@ let state = defaults();
 const ui = {tab:(() => { try { return localStorage.getItem('sg_tab') || 'trade'; } catch (e) { return 'trade'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"perHour",d:-1}}, f:{sys:"",st:"",min:0}, hst:"*", confirmReset:false, json:""};
 
 /* ---- Speicher ---- */
-function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function save() { save.v = (save.v || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 function loadSaved() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
 /* ---- Marktdaten (Preisimport) ----
@@ -371,7 +371,8 @@ function parseNum(t) {
   const n = parseFloat(t);
   return isFinite(n) ? n : null;
 }
-const price = (g, s, f) => { const p = state.prices[g + "|" + s]; return p && num(p[f]) && p[f] > 0 ? p[f] : (REF[g] || null); };
+/* eingetragener Preis, sonst: Verkauf = geschätzter Verkaufspreis, Kauf = Wiki-Grundpreis */
+const price = (g, s, f) => { const p = state.prices[g + "|" + s]; return p && num(p[f]) && p[f] > 0 ? p[f] : f === "sell" ? sellEst(g) : (REF[g] || null); };
 function best(g, st, f) {
   if (st !== "*") return price(g, st, f);
   const v = state.stations.map(s => price(g, s.id, f)).filter(num);
@@ -403,6 +404,59 @@ const REF = Object.fromEntries(`Aluminium|240;Deuterium|2700;Eisen|185;Helium-3|
 const refTxt = g => REF[g] ? 'Ø ' + fmt(REF[g]) : '';
 /* Volumen ist der Platzhalter 1 m³ einer Wiki-Ware, deren echter Wert noch fehlt */
 const volGuess = g => g.id === g.name && g.vol === 1 && !(g.id in VOL);
+/* ---- Verkaufspreis und Mengenabschlag ----
+   Belegt (Fan-Wiki /de/prices/, Bordbuch, Changelog 0.6.1):
+   - Grundpreis = Preis bei normalem Lagerbestand (Markt tau Ceti).
+   - Min. = schlechtester Verkaufspreis bei vollem Lager (MINP, je Ware aus der Wiki).
+   - Verkaufen füllt das Lager, der Preis fällt. Ist das Lager voll, kauft der Markt nicht mehr alles.
+   Annahmen (nicht offiziell, in „Preise“ einstellbar und kalibrierbar):
+   - Ohne eingetragenen Verkaufspreis gilt ein fester Anteil vom Grundpreis (SELL_DEF %), oder der
+     Median deiner eingetragenen Verkaufspreise ÷ Grundpreis, sobald mindestens 3 Einträge da sind.
+   - Der Preis fällt je verkauftem Stück um denselben Faktor (geometrisch) vom Startpreis bis Min.;
+     Min. ist nach D Stück erreicht (Markttiefe). Ohne Kalibrierung: D = DEPTH_DEF Cr Warenwert ÷ Grundpreis, mindestens DEPTH_MIN Stück.
+   - Jeder Verkauf startet bei Normalbestand; wie schnell sich das Lager danach erholt, ist unbekannt. */
+const MINP = Object.fromEntries(`Antriebskern|1173;Energieblock|748;Rumpfsegment|1615;Steuereinheit|629;Düsen|329;Emitter|1173;Fokuslinse|199;Harte Fokuslinse|226;Läufe|507;Leiterkabel|126;Photozellen|180;Präzisionslinse|294;Schaltkreise|270;Speicherzellen|296;Spulen|289;Strukturplatten|144;Träger|286;Frachtcontainer L|18174;Frachtcontainer M|6315;Frachtcontainer S|1807;Sicherheitscontainer L|31408;Sicherheitscontainer M|10904;Sicherheitscontainer S|3157;Echter Kaffee|602;Eingeschlossenes Gas|1205;Erd-Whisky|1205;Flugschreiber|2410;Kristallgeode|1004;Medizinkiste|723;Meteoriteneisen|1406;Papierbuch|803;Saatgut-Tresor|884;Schallplatte|1004;Sternenstaub-Phiole|803;Stilles Auge|10854;Versiegelte Frachtkapsel|3213;Xeno-Datenkern|2008;Xeno-Glyphenplatte|1607;Xeno-Kondensator|1004;Xeno-Resonator|1205;Abbau-Fahrzeug|11577;Abwehr-Booster|2302;Angriffs-Booster|2302;Arbeitsklon|23;Bergbau-Booster|2302;Biomasse-Startkultur|748;Dünger|9;Flug-Booster|2302;Forschungsstation|46307;Fruchtbare Erde|8;Gangknoten|2892;Gangstück|264;Gewächshaus|69460;Hanf|64;Hanfsamen|193;Heilkraut|109;Heilkrautsamen|328;Insektenfarm|34730;Klonkammer|17344;Klonzentrum|69460;Luftkuppel|11577;Mischanlage|23153;Mühle|17344;Pflanzenreste|11;Protein|23;Rohboden|2;Solarfeld|17344;Verwaltungszentrum|69460;Wasserpumpe|46307;Weizen|73;Weizensaat|220;Weizenschrot|89;Alien-Bruchstück|2006;Alien-Kristall|533;Alien-Kristallsplitter|36;Beschädigte Ionenkanone I|2526;Metallsplitter|62;Wrackteile|711;Aluminium|82;Deuterium|918;Eisen|63;Helium-3|850;Kohlenstoff|75;Nickel|126;Sauerstoff|31;Schlacke|7;Schwefel|29;Silizium|68;Wasser|41;Abbauverstärker|3892;AM-Raketenwerfer I|13664;AM-Raketenwerfer II|35167;Antrieb I|732;Antrieb II|35839;Ausrichthilfe|4604;Batterie I|5650;Batterie II|35839;Bergbaulaser I|5650;Bergbaulaser II|35839;Deflektor-Härter|13888;Deflektor-Modul I|23295;Deflektor-Modul II|133131;Deflektor-Nachlader|132529;Deflektor-Taktgeber|9184;Deflektorverstärker I|11424;Deflektorverstärker II|114799;Dynamo-Regler|3955;Energieverstärker|2741;Frachtraumerweiterung I|5650;Frachtraumerweiterung II|35839;Großer Sammler|4394;Ionenfokussierer|3264;Ionenkanone I|13440;Ionenkanone II|36735;Kabelbaum L I|16352;Kabelbaum L II|73928;Kabelbaum M I|7952;Kabelbaum M II|37631;Kabelbaum S I|460;Kabelbaum S II|35839;Kühlkörper I|5231;Kühlkörper II|85648;Langrohr-Ionenkanone|95866;Leichtbaustreben|6487;Nachbrenner|5859;Nachführrechner|4604;Nanitenreparatur|4813;Panzerplatte I|7533;Panzerplatte II|38303;Railgun I|13664;Railgun II|37183;Railgun-Stabilisator|5441;Raketenlenkung|4394;Reichweitenverstärker|3683;Resistenzbeschichtung Antimaterie I|5231;Resistenzbeschichtung Antimaterie II|32703;Resistenzbeschichtung Ballistik I|5859;Resistenzbeschichtung Ballistik II|34495;Resistenzbeschichtung Ionen I|15456;Resistenzbeschichtung Ionen II|137338;Schmelze an Bord I|5650;Schrottschneider|7533;Schubverstärker|5859;Solarzelle I|6487;Sprungantrieb I|104529;Stasis-Netz|4122;Strukturverstärkung|6068;Waffenverstärker|3620;Warp-Stabilisator|5441;Warp-Störer I|4813;Warp-Störer II|94063;Zielmarkierer|3223;Zielrechner|4604;Eisen-Nickel-Erz|35;Große Schrottteile|136;Helium-3-Erz|52;Kohlenstoff-Erz|24;Kometeneis|17;Rohschrott|22;Silikatgestein|23;Falke|85;Geschosse (Eisenkern)|5;Naniten-Paste|333;Sprungtank|330;Strukturpaste|167;Treibstoff (CO/O₂)|34`.split(';').map(x => x.split('|')).map(([n, v]) => [n, +v]));
+const SELL_DEF = 85, DEPTH_DEF = 250000, DEPTH_MIN = 20;
+let sellMemo = null;
+function sellPct() {
+  const st = state.settings || {}, n = Object.keys(state.prices).length;
+  if (num(st.sellPct) && st.sellPct > 0) return {pct: st.sellPct, src: 'eigen', n: 0};
+  if (sellMemo && sellMemo.state === state && sellMemo.prices === state.prices && sellMemo.n === n && sellMemo.v === save.v) return sellMemo.r;
+  const rs = Object.entries(state.prices).map(([k, p]) => { const g = k.split('|')[0]; return p && p.sell > 0 && REF[g] ? p.sell / REF[g] : null; }).filter(x => x != null && x > 0.2 && x < 1.5).sort((a, b) => a - b);
+  const m = rs.length >= 3 ? (rs.length % 2 ? rs[rs.length >> 1] : (rs[rs.length / 2 - 1] + rs[rs.length / 2]) / 2) : null;
+  const r = m ? {pct: Math.round(m * 1000) / 10, src: 'gelernt', n: rs.length} : {pct: SELL_DEF, src: 'Annahme', n: rs.length};
+  sellMemo = {state, prices: state.prices, n, v: save.v, r};
+  return r;
+}
+/* geschätzter Verkaufspreis (1. Stück) ohne eigenen Eintrag */
+const sellEst = g => REF[g] ? Math.round(REF[g] * sellPct().pct) / 100 : null;
+const qtyOn = () => !(state.settings && state.settings.qtyOff);
+/* Markttiefe: Stück bis das Lager voll ist (eigene Kalibrierung je Ware, sonst aus Cr-Wert) */
+function depth(g) {
+  const d = state.depth && state.depth[g];
+  if (d > 0) return d;
+  const c = state.settings && state.settings.depthCr > 0 ? state.settings.depthCr : DEPTH_DEF;
+  return REF[g] && MINP[g] ? Math.max(DEPTH_MIN, c / REF[g]) : Infinity;
+}
+/* Erlös beim Verkauf von q Stück mit Startpreis p0: {rev, sold, avg, last} */
+function sellRev(g, p0, q) {
+  if (p0 == null || !(q > 0)) return {rev: p0 == null ? null : 0, sold: 0, avg: p0, last: p0};
+  const D = qtyOn() ? depth(g) : Infinity, r = MINP[g] ? Math.min(1, MINP[g] / p0) : 1;
+  if (!isFinite(D) || r >= 1) return {rev: p0 * q, sold: q, avg: p0, last: p0};
+  const s = Math.min(q, D), t = s / D, rev = p0 * D * (r ** t - 1) / Math.log(r);
+  return {rev, sold: s, avg: rev / s, last: p0 * r ** t};
+}
+/* Kalibrierung aus der Verkaufsvorschau im Spiel: Startpreis p0, Menge q, Ø-Preis avg → Markttiefe D */
+function calibDepth(g, p0, q, avg) {
+  const r = MINP[g] ? Math.min(1, MINP[g] / p0) : 1;
+  if (!(p0 > 0 && q > 0 && avg > 0) || r >= 1) return null;
+  const h = t => (r ** t - 1) / (t * Math.log(r)), want = avg / p0;
+  if (want >= h(1e-9) - 1e-9) return Infinity;
+  if (want <= h(1)) return q;
+  let lo = 1e-9, hi = 1;
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (h(m) > want) lo = m; else hi = m; }
+  return q / ((lo + hi) / 2);
+}
 /* Warnt bei Zahlendrehern: Preis weicht mehr als Faktor 4 vom Wiki-Grundpreis ab */
 const refWarn = (g, v) => !!REF[g] && v != null && (v < REF[g] / 4 || v > REF[g] * 4);
 const isOld = (g, s) => { const p = state.prices[g + '|' + s]; return !!p && Date.now() - p.ts > 864e5; };
@@ -415,6 +469,7 @@ function sanitize(s) {
   s.mode = s.mode && typeof s.mode === 'object' ? s.mode : {};
   s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
   s.base = s.base && typeof s.base === 'object' ? s.base : {};
+  s.depth = s.depth && typeof s.depth === 'object' ? s.depth : {};
   s.settings = Object.assign({cargo: 100, travel: {}}, s.settings || {});
   if (!(s.settings.cargo > 0)) s.settings.cargo = 100;
   if (!s.settings.travel || typeof s.settings.travel !== 'object') s.settings.travel = {};
@@ -463,7 +518,7 @@ function tradeRows() {
     if (a.id === b.id) continue;
     const bu = price(g.id, a.id, "buy"), se = price(g.id, b.id, "sell");
     if (bu == null || se == null) continue;
-    const m = se - bu, units = g.vol > 0 ? Math.floor(c / g.vol) : 0, load = m * units, t = travel(a.id, b.id), old = isOld(g.id, a.id) || isOld(g.id, b.id);
+    const units = g.vol > 0 ? Math.floor(c / g.vol) : 0, sr = sellRev(g.id, se, units), m = (units ? sr.avg : se) - bu, load = (sr.rev || 0) - bu * units, t = travel(a.id, b.id), old = isOld(g.id, a.id) || isOld(g.id, b.id);
     out.push({g, a, b, bu, se, m, units, load, t, pct: bu > 0 ? m / bu * 100 : null, perM3: g.vol > 0 ? m / g.vol : null, perMin: t ? load / (t * (state.settings.round ? 2 : 1)) : null, old});
   }
   return out;
@@ -798,18 +853,19 @@ document.addEventListener('paste', e => {
 /* ---- Inventar-Planer: maximaler Gewinn aus dem Bestand (lineare Optimierung + ganzzahlige Durchgänge) ---- */
 const ALIAS = {'Kohlenstoff-Chondrit': 'Kohlenstoff-Erz', 'Helium-3-Eis': 'Helium-3-Erz', 'Großes Schrottteil': 'Große Schrottteile'};
 function ocrCands() { return [...state.goods, ...Object.entries(ALIAS).map(([a, t]) => G(t) && {...G(t), name: a}).filter(Boolean)]; }
-ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
 ui.invOcr = null; ui.invBusy = false;
 const fmtT = s => s >= 3600 ? fmt(s / 3600) + ' Std' : s >= 60 ? fmt(s / 60) + ' Min' : fmt(s) + ' s';
-/* Verkaufspreis: Grundpreis (eigener Wert, sonst Wiki), Fallback Durchschnitt aus eingetragenen Preisen; Modus „Markt“ bevorzugt den besten eingetragenen Preis */
+/* Verkaufspreis (1. Stück): eigener Wert, sonst je nach Preisbasis der beste eingetragene Verkaufspreis
+   oder der geschätzte Verkaufspreis (Anteil vom Wiki-Grundpreis), zuletzt der Durchschnitt deiner Einträge */
 function invPrice(g) {
   state.base = state.base || {};
+  if (state.base[g] > 0) return state.base[g];
   if (ui.inv.pb === 'market') {
     const v = state.stations.map(s => (state.prices[g + '|' + s.id] || {}).sell).filter(p => p > 0);
     if (v.length) return Math.max(...v);
   }
-  if (state.base[g] > 0) return state.base[g];
-  if (REF[g]) return REF[g];
+  if (REF[g]) return sellEst(g);
   const all = Object.entries(state.prices).filter(([k, p]) => k.startsWith(g + '|') && p.sell > 0).map(([, p]) => p.sell);
   return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
 }
@@ -842,12 +898,24 @@ function planInv() {
   const avail = new Set(Object.keys(inv)), use = [];
   for (let grew = true; grew;) { grew = false; for (const r of [...pool]) if (r.ing.every(i => avail.has(i.good))) { pool.delete(r); use.push(r); outsOf(r).forEach(o => { if (o.qty > 0) avail.add(o.good); }); grew = true; } }
   const goods = [...avail], gi = Object.fromEntries(goods.map((g, i) => [g, i]));
-  const net = r => outsOf(r).reduce((s, o) => s + o.qty * (pr(o.good) || 0), 0) - r.ing.reduce((s, i) => s + i.qty * (pr(i.good) || 0), 0) - (r.fee || 0);
   const xr = new Map();
   if (use.length) {
-    const A = goods.map(() => new Float64Array(use.length));
+    /* Verkauf in Stufen: je Ware bis zu SEG Abschnitte bis zur Markttiefe, jeder mit seinem Durchschnittspreis.
+       Der Erlös ist konkav, daher füllt das LP die teuren Abschnitte zuerst (Mengenabschlag exakt an den Stufengrenzen). */
+    const SEG = 6, tr = [];
+    for (const g of goods) {
+      const p0 = pr(g); if (p0 == null) continue;
+      const D = qtyOn() ? depth(g) : Infinity, lin = !isFinite(D) || !(MINP[g] && MINP[g] < p0);
+      if (lin) { tr.push({g, p: p0, cap: Infinity}); continue; }
+      for (let k = 0; k < SEG; k++) { const a = sellRev(g, p0, D * k / SEG).rev, b = sellRev(g, p0, D * (k + 1) / SEG).rev; tr.push({g, p: (b - a) / (D / SEG), cap: D / SEG}); }
+    }
+    const nv = use.length + tr.length, caps = tr.map((t, k) => [t, k]).filter(([t]) => isFinite(t.cap));
+    const A = [...goods.map(() => new Float64Array(nv)), ...caps.map(() => new Float64Array(nv))];
     use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
-    const x = simplex(use.map(net), A, goods.map(g => inv[g] || 0));
+    tr.forEach((t, k) => { A[gi[t.g]][use.length + k] = 1; });
+    caps.forEach(([, k], i) => { A[goods.length + i][use.length + k] = 1; });
+    const c = [...use.map(r => -(r.fee || 0)), ...tr.map(t => t.p)];
+    const x = simplex(c, A, [...goods.map(g => inv[g] || 0), ...caps.map(([t]) => t.cap)]);
     if (!x) return {error: true};
     use.forEach((r, j) => xr.set(r, x[j]));
   }
@@ -862,13 +930,14 @@ function planInv() {
   const maxK = r => Math.min(...r.ing.map(i => Math.floor((stock[i.good] || 0) / i.qty + 1e-9)));
   const run = (r, k) => { r.ing.forEach(i => { stock[i.good] -= i.qty * k; cons[i.good] = (cons[i.good] || 0) + i.qty * k; }); outsOf(r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty * k; prod[o.good] = (prod[o.good] || 0) + o.qty * k; }); passes.set(r, (passes.get(r) || 0) + k); };
   for (const r of order) { const k = Math.min(Math.floor((xr.get(r) || 0) + 1e-6), maxK(r)); if (k > 0) run(r, k); }
-  for (let n = 0; n < 3; n++) for (const r of order) if (net(r) > 1e-9) { const k = maxK(r); if (k > 0) run(r, k); }
+  /* Rundungsreste: vom LP genutzte Rezepte bis zur aufgerundeten LP-Menge auffüllen */
+  for (let n = 0; n < 3; n++) for (const r of order) { const k = Math.min(maxK(r), Math.ceil((xr.get(r) || 0) - 1e-6) - (passes.get(r) || 0)); if (k > 0) run(r, k); }
   const plan = order.filter(r => passes.get(r)).map(r => ({r, k: passes.get(r)}));
   const fees = plan.reduce((s, p) => s + p.k * (p.r.fee || 0), 0);
-  const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => ({g, q, p: pr(g), rev: pr(g) == null ? null : q * pr(g)})).sort((a, b) => (b.rev || 0) - (a.rev || 0));
+  const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => { const s = sellRev(g, pr(g), q); return {g, q, p: pr(g), rev: s.rev, avg: s.avg, last: s.last, left: q - s.sold}; }).sort((a, b) => (b.rev || 0) - (a.rev || 0));
   const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
   const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
-  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + q * (pr(g) || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
 }
 /* Inventar-Screenshot auslesen */
 async function ocrText(blob) {
@@ -1215,9 +1284,9 @@ function renderInv() {
   let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">\ud83d\udccb Inventar-Screenshot hier mit Strg + V einf\u00fcgen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und sofort berechnet. Die Texterkennung braucht Internet und l\u00e4uft nur in der lokal ge\u00f6ffneten Datei.</span></div>`;
   if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen\u2026</div>`;
   if (ui.invMsg) h += `<div class="hint">${esc(ui.invMsg)}</div>`;
-  h += `<div class="card"><div class="row">${tierBar()}${ySel()}<label>Preisbasis<select data-invset="pb"><option value="base"${ui.inv.pb === 'base' ? ' selected' : ''}>Grundpreise (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Marktpreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">Grundpreise: Wiki-Werte (Markt tau Ceti), \u00fcberschreibbar in den Preisfeldern. Ohne Wert gilt der Durchschnitt deiner eingetragenen Preise. Verkauft wird zum Preis ohne Mengenabschlag.</div></div>`;
+  h += `<div class="card"><div class="row">${tierBar()}${ySel()}<label>Preisbasis<select data-invset="pb"><option value="sell"${ui.inv.pb !== 'market' ? ' selected' : ''}>Verkaufspreis geschätzt (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Verkaufspreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">${sellNote()} Eigene Werte in den Preisfeldern unten gehen immer vor.</div></div>`;
   const ids = Object.keys(state.inv).filter(g => G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
-  h += `<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`);
+  h += `<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`);
   h += `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>`;
   return h + `<div id="inv-results">${invResults()}</div>`;
 }
@@ -1247,7 +1316,7 @@ function invResults() {
   const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
   h += `<h2>Material-Bilanz</h2><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
   /* Verkaufsliste */
-  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
+  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis 1. St\u00fcck (Cr)</th><th>\u00d8 Preis</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}${x.left > 0.5 ? `<br><span class="u">${fmt(x.left)} unverkauft (Lager voll)</span>` : ''}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.avg == null ? '\u2013' : money(x.avg)}${x.avg != null && x.p > 0 && x.avg < x.p * 0.995 ? ` <span class="rank">\u2212${fmt(Math.round((1 - x.avg / x.p) * 100))} %</span>` : ''}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">\u00d8 Preis = Durchschnitt \u00fcber die verkaufte Menge mit Mengenabschlag (Annahme, siehe \u201ePreise\u201c). Summe ${money(P.gross)} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b> Reinerl\u00f6s</div></div>`;
   return h;
 }
 
@@ -1340,13 +1409,41 @@ document.addEventListener('input', e => {
 });
 
 /* ---- Preise ---- */
+function sellNote() {
+  const s = sellPct(), src = s.src === 'eigen' ? 'eigener Wert' : s.src === 'gelernt' ? `aus ${s.n} deiner eingetragenen Verkaufspreise gelernt` : 'Annahme, bis du mindestens 3 Verkaufspreise einträgst';
+  return `Gerechnet wird mit dem Verkaufspreis: ohne eigenen Eintrag ${fmt(s.pct)} % vom Wiki-Grundpreis (${src}). Mengenabschlag ${qtyOn() ? 'an: je mehr du an einer Station verkaufst, desto tiefer fällt der Preis, bis zum Wiki-Mindestpreis bei vollem Lager' : 'aus'} (Einstellungen im Tab „Preise“).`;
+}
+function sellCard() {
+  const st = state.settings, auto = sellPct(), gs = state.goods.filter(g => MINP[g.id]).sort((a, b) => a.name.localeCompare(b.name, 'de')), cal = Object.entries(state.depth || {}).filter(([g, d]) => d > 0 && G(g));
+  const ex = 'Eisen', exP = sellEst(ex), exD = depth(ex), exR = n => sellRev(ex, exP, n);
+  return `<h2>Verkaufspreis und Mengenabschlag</h2><div class="card"><div class="row">
+  <label>Verkaufspreis ohne Eintrag (% vom Grundpreis)<input inputmode="decimal" data-set="sellPct" placeholder="automatisch: ${fmt(auto.src === 'eigen' ? SELL_DEF : auto.pct)}" value="${num(st.sellPct) && st.sellPct > 0 ? String(st.sellPct).replace('.', ',') : ''}"></label>
+  <label>Markttiefe ohne Kalibrierung (Cr Warenwert bis Lager voll)<input inputmode="decimal" data-set="depthCr" placeholder="${fmt(DEPTH_DEF)}" value="${st.depthCr > 0 ? st.depthCr : ''}"></label>
+  <label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-qty${qtyOn() ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Mengenabschlag einrechnen</label></div>
+  <div class="sub">${sellNote()}</div>
+  <div class="sub"><b>Woher das kommt:</b> Laut Fan-Wiki ist der Grundpreis der Preis bei normalem Lagerbestand in tau Ceti, „Min.“ der schlechteste Verkaufspreis bei vollem Lager (Eisen: Grundpreis ${money(REF[ex])}, Min. ${money(MINP[ex])}). Seit 0.6.1 zeigt das Spiel vor dem Verkauf Gesamterlös und Ø-Preis und meldet, wenn der Markt weniger abnimmt. <b>Annahmen</b> (nicht offiziell): Der Preis fällt je Stück um denselben Faktor, vom Startpreis bis Min.; danach nimmt der Markt nichts mehr. Ohne Kalibrierung ist das Lager nach ${fmt(st.depthCr > 0 ? st.depthCr : DEPTH_DEF)} Cr Warenwert voll, mindestens aber nach ${DEPTH_MIN} Stück. Jeder Verkauf startet bei Normalbestand; wie schnell sich das Lager erholt, ist unbekannt. Beispiel Eisen mit diesen Werten: 1. Stück ${money(exP)}, ${isFinite(exD) ? `Lager voll nach ${fmt(Math.round(exD))} Stück, 500 Stück bringen Ø ${money(Math.round(exR(500).avg))}` : 'ohne Mengenabschlag'}.</div>
+  <div style="margin-top:10px"><b>Aus dem Spiel kalibrieren</b> <span class="rank">Verkaufsmenge im Markt einstellen und Preis für 1 Stück sowie den angezeigten Ø-Preis abschreiben. Das ersetzt die Schätzung der Markttiefe für diese Ware.</span></div>
+  <div class="row"><label>Ware<select id="cal-g">${opts(gs, ui.calG || 'Eisen')}</select></label><label>Preis 1 Stück<input id="cal-p" inputmode="decimal" style="width:110px"></label><label>Menge<input id="cal-q" inputmode="numeric" style="width:110px"></label><label>Ø-Preis laut Spiel<input id="cal-a" inputmode="decimal" style="width:110px"></label><button class="b" data-act="calib">Übernehmen</button></div>
+  ${cal.length ? `<div class="sub">Kalibriert: ${cal.map(([g, d]) => `${esc(G(g).name)}: Lager voll nach ${isFinite(d) ? fmt(Math.round(d)) + ' Stück' : '∞'} <button class="d" data-act="calDel" data-id="${esc(g)}" title="Kalibrierung löschen">×</button>`).join(' · ')}</div>` : ''}</div>`;
+}
+function calib() {
+  const g = document.getElementById('cal-g').value, v = id => parseNum(document.getElementById(id).value);
+  const p0 = v('cal-p'), q = v('cal-q'), a = v('cal-a');
+  ui.calG = g;
+  if (!(p0 > 0 && q > 0 && a > 0)) return toast('Bitte Preis für 1 Stück, Menge und Ø-Preis eintragen.');
+  if (a > p0) return toast('Der Ø-Preis kann beim Verkaufen nicht über dem Preis für 1 Stück liegen.');
+  const D = calibDepth(g, p0, q, a);
+  if (D == null) return toast('Für diese Ware ist kein Mindestpreis bekannt.');
+  state.depth = state.depth || {}; state.depth[g] = isFinite(D) ? Math.round(D) : 1e12;
+  save(); render(); toast(`${G(g)?.name || g}: Lager voll nach etwa ${isFinite(D) ? fmt(Math.round(D)) : '∞'} Stück.`);
+}
 function renderPrices() {
   const head = state.stations.map(s => `<th>${esc(s.name)}<br><span class="rank">${esc(s.system)}</span></th>`).join("");
   const body = state.goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"${!ui.q || g.name.toLowerCase().includes(ui.q) ? '' : ' hidden'}><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³${volGuess(g) ? ' (geschätzt)' : ''} · ${esc(g.cat)}</span></td>${state.stations.map(s => {
     const p = state.prices[g.id + "|" + s.id], k = g.id + "|" + s.id;
     const old = p && Date.now() - p.ts > 864e5;
     const v = x => p && num(p[x]) ? String(p[x]).replace(".", ",") : "";
-    return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${refTxt(g.id)}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${refTxt(g.id)}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Basispreis" : "–"}</small></div></td>`;
+    return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${refTxt(g.id)}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${sellEst(g.id) ? '≈ ' + fmt(sellEst(g.id)) : ''}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Schätzung" : "–"}</small></div></td>`;
   }).join("")}</tr>`).join("");
   const pairs = [];
   state.stations.forEach((a, i) => state.stations.slice(i + 1).forEach(b => pairs.push([a, b])));
@@ -1354,6 +1451,7 @@ function renderPrices() {
   ${state.goods.length && state.stations.length ? `<div class="tw"><table><thead><tr><th>Ware</th>${head}</tr></thead><tbody>${body}</tbody></table></div>` : HINT}
   <h2>Einstellungen</h2><div class="card"><div class="row"><label>Frachtraum (m³)<input inputmode="decimal" data-set="cargo" value="${state.settings.cargo}"></label></div>
   <div class="sub">Reisezeit in Minuten (einfache Strecke, optional):</div><div class="row">${pairs.map(([a, b]) => `<label>${esc(a.name)} ↔ ${esc(b.name)}<input inputmode="decimal" data-set="t:${a.id}|${b.id}" value="${state.settings.travel[a.id + "|" + b.id] ?? ""}"></label>`).join("") || `<span class="u">Mindestens zwei Stationen nötig.</span>`}</div></div>
+  ${sellCard()}
   <h2>Hinzufügen</h2>
   <div class="card"><b>Ware</b><div class="row"><label>Name<input id="ng-name"></label><label>Volumen (m³)<input id="ng-vol" inputmode="decimal" value="1"></label><label>Kategorie<select id="ng-cat">${CATS.map(c => `<option>${c}</option>`).join("")}</select></label><button class="b" data-act="addGood">Hinzufügen</button></div></div>
   <div class="card"><b>Station</b><div class="row"><label>Name<input id="ns-name"></label><label>Sternsystem<input id="ns-sys" list="sysl"></label><button class="b" data-act="addStation">Hinzufügen</button></div></div>
@@ -1952,6 +2050,8 @@ document.addEventListener("click", e => {
   if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
+  if (a === 'calib') { calib(); return; }
+  if (a === 'calDel') { delete state.depth[t.dataset.id]; save(); render(); return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
   if (a === "crsSel") { ui.crsSel = ui.crsSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('crs-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
   if (a === "addGood") {
@@ -2044,10 +2144,12 @@ document.addEventListener("change", e => {
   else if (d.target !== undefined) ui.target = t.value;
   else if (d.ship !== undefined) { const v = +t.value; if (v > 0) state.settings.cargo = v; }
   else if (d.round !== undefined) state.settings.round = t.checked;
+  else if (d.qty !== undefined) state.settings.qtyOff = !t.checked;
   else if (d.mode) state.mode[d.mode] = t.value;
   else if (d.set) {
     const v = parseNum(t.value);
     if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
+    else if (d.set === "sellPct" || d.set === "depthCr") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
     else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
   } else if (d.edit) {
     const [kind, id, field] = d.edit.split("|"), o = kind === "good" ? G(id) : S(id);
