@@ -1,0 +1,1312 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Space Game – Handels- und Herstellungsrechner</title>
+<style>
+:root{--bg:#eef1f8;--card:#fff;--tx:#14182b;--mut:#5d6580;--bd:#d3d9ea;--ac:#3b5bdb;--acx:#fff;--ok:#14803c;--bad:#c92a2a;--warn:#fff1a8;--unk:#868ea6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#090d1c;--card:#131a31;--tx:#e6e9f5;--mut:#9aa2bf;--bd:#2a3354;--ac:#7c9cff;--acx:#0b1020;--ok:#4ade80;--bad:#ff7b7b;--warn:#4d4110;--unk:#7a8199;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#090d1c;--card:#131a31;--tx:#e6e9f5;--mut:#9aa2bf;--bd:#2a3354;--ac:#7c9cff;--acx:#0b1020;--ok:#4ade80;--bad:#ff7b7b;--warn:#4d4110;--unk:#7a8199;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:1100px;margin:0 auto;padding:0 12px 40px}
+h1{font-size:1.25rem;margin:14px 0 2px}h2{font-size:1.05rem;margin:18px 0 8px}
+.sub{color:var(--mut);font-size:.85rem;margin-bottom:8px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 0}
+.tab{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:22px;font:inherit;cursor:pointer}
+.tab.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.panel{display:none}.panel.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:680px}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{cursor:pointer;font-size:.8rem;color:var(--mut);user-select:none}
+input,select,textarea,button{font:inherit;color:var(--tx);min-height:44px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);padding:6px 10px}
+button.b{background:var(--ac);color:var(--acx);border-color:var(--ac);cursor:pointer;padding:0 16px}
+button.d{background:transparent;color:var(--bad);border-color:var(--bad);cursor:pointer}
+textarea{width:100%;min-height:200px;font-family:ui-monospace,monospace;font-size:.8rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.row label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mut);gap:2px}
+.g{color:var(--ok);font-weight:600}.r{color:var(--bad);font-weight:600}.u{color:var(--unk)}
+.pc{display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:8px;min-width:150px}
+.pc.old{background:var(--warn)}.pc label{flex-direction:row;align-items:center;gap:4px}.pc input{width:100px}.pc small{color:var(--mut)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.cards .card{margin:0}.rank{font-size:.75rem;color:var(--mut)}
+.hint{padding:14px;border:1px dashed var(--bd);border-radius:12px;color:var(--mut);margin:10px 0}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--ac);color:var(--acx);padding:12px;border-radius:10px;display:none;z-index:5;text-align:center}
+#ocr-zone:focus,#inv-zone:focus{border-color:var(--ac);outline:2px solid var(--ac)}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:3;background:var(--bg)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+#p-prices td:first-child,#p-prices th:first-child{position:sticky;left:0;background:var(--card);z-index:1}
+tbody tr:hover td{background:color-mix(in srgb,var(--ac) 8%,transparent)}
+.lnk{background:none;border:0;min-height:0;padding:0;color:var(--ac);font-weight:600;text-align:left;text-decoration:underline;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>🚀 Space Game – Handel &amp; Herstellung</h1>
+<div class="sub">Rechner für space-game.gg (Open Alpha). Rezepte aus dem inoffiziellen Fan-Wiki (Auswahl); Volumen, Stationssysteme und Preise sind Platzhalter und editierbar.</div>
+<div class="tabs" id="tabs"></div>
+<div id="p-trade" class="panel"></div>
+<div id="p-make" class="panel"></div>
+<div id="p-crs" class="panel"></div>
+<div id="p-inv" class="panel"></div>
+<div id="p-prices" class="panel"></div>
+<div id="p-rec" class="panel"></div>
+<div id="p-data" class="panel"></div>
+<datalist id="sysl"><option>tau Ceti</option><option>40 Eridani B</option><option>Procyon</option><option>epsilon Eridani</option></datalist>
+<div id="toast"></div>
+<script>
+"use strict";
+const KEY = "sg_state_v2";
+const TABS = [["trade","Handel"],["make","Herstellen"],["crs","Cr/s"],["inv","Inventar-Planer"],["prices","Preise"],["rec","Empfehlung"],["data","Daten"]];
+const CATS = ["Erz","Zwischenprodukt","Endprodukt","Treibstoff"];
+const nf = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 2});
+const fmt = n => nf.format(n), money = n => fmt(n) + " Cr";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uid = p => p + Math.random().toString(36).slice(2, 8);
+
+/* Beispieldaten: nur Solarzelle I hat Beispielpreise, alles andere sind Platzhalter */
+function defaults() {
+  const t = Date.now(), {goods, recipes} = parseData();
+  return {
+    dataVer: DATA_VER,
+    goods,
+    stations: [
+      {id:"lev", name:"Levante", system:"System 1"},
+      {id:"sky", name:"Sky City", system:"System 2"},
+      {id:"sci", name:"Scirocco", system:"System 3"}
+    ],
+    prices: {},
+    recipes,
+    settings: {cargo: 100, travel: {}},
+    mode: {}
+  };
+}
+const WH = {F:'Fabrik', R:'Raffinerie', RB:'Raffinerie/Bordschmelze', L:'Labor', E:'Raffinerie', B:'Schmelze an Bord'};
+/* Rezepte nach dem inoffiziellen Fan-Wiki (Auswahl, Mengen bei voller Ausbeute).
+   Format: Ergebnis[#Variante]|Ort|Sekunden|Ausbeute|Gebühr in Cr je Durchgang|Zutat:Menge,… */
+const DATA = `Treibstoff (CO/O₂)#Bio|E|6|7|70|Weizenschrot:1,Wasser:1
+Treibstoff (CO/O₂)#Kohlenstoff|E|15|18|180|Kohlenstoff:4,Sauerstoff:6
+Deuterium|E|180|5|1350|Wasser:120|40 Eridani B
+Fokuslinse|E|60|5|290|Silizium:12
+Sprungtank, gefüllt|E|60|1|1642|Deuterium:4,Helium-3:2,Sprungtank:1
+Photozellen|F|30|2|0|Silizium:3,Aluminium:1
+Schaltkreise|F|30|2|0|Silizium:3,Nickel:1
+Speicherzellen|F|30|2|0|Nickel:2,Kohlenstoff:2
+Spulen|F|30|2|0|Leiterkabel:3,Nickel:1
+Leiterkabel#Eisen|F|30|4|0|Eisen:3,Nickel:1
+Leiterkabel#Aluminium|F|30|4|0|Aluminium:3,Eisen:1
+Düsen|F|30|2|0|Nickel:2,Kohlenstoff:1,Aluminium:1
+Läufe|F|45|2|0|Eisen:6,Nickel:2
+Träger|F|30|2|0|Eisen:4,Kohlenstoff:1,Sauerstoff:1
+Strukturplatten#Pressen|F|30|2|0|Schlacke:8,Eisen:2
+Strukturplatten#Hanf|F|15|1|0|Hanf:1,Schlacke:2
+Steuereinheit|F|90|1|0|Schaltkreise:2,Leiterkabel:1,Silizium:2
+Energieblock|F|90|1|0|Speicherzellen:2,Photozellen:1,Nickel:1
+Antriebskern|F|90|1|0|Eisen:8,Nickel:4,Leiterkabel:2
+Rumpfsegment|F|90|1|0|Strukturplatten:6,Träger:3,Leiterkabel:2
+Harte Fokuslinse|F|60|2|0|Silizium:4,Kohlenstoff:2
+Präzisionslinse|F|60|2|0|Silizium:6,Aluminium:2
+Sprungtank|F|120|6|0|Aluminium:20,Eisen:5
+Strukturpaste|F|60|4|0|Eisen:3,Kohlenstoff:2,Schwefel:1,Schlacke:2
+Geschosse (Eisenkern)|F|30|50|0|Eisen:2,Nickel:1
+Naniten-Paste|L|60|4|0|Strukturpaste:2,Schaltkreise:1,Silizium:2,Wasser:2
+Solarzelle I|F|120|1|0|Photozellen:18,Silizium:30,Eisen:12
+Antrieb I|F|60|1|0|Eisen:8,Leiterkabel:1
+Antrieb II|F|180|1|29900|Antriebskern:3,Steuereinheit:6,Eisen:36,Nickel:12
+Batterie I|F|60|1|5900|Nickel:6,Speicherzellen:3
+Bergbaulaser I|F|60|1|4700|Silizium:12,Eisen:12,Schaltkreise:3
+Bergbaulaser II|F|180|1|28900|Steuereinheit:6,Silizium:24,Nickel:18,Wasser:60
+Ionenkanone I|F|120|1|14800|Eisen:18,Leiterkabel:6,Speicherzellen:3
+Railgun I|F|120|1|12600|Eisen:30,Nickel:12,Leiterkabel:3
+Railgun II|F|180|1|37000|Läufe:4,Spulen:4,Träger:2,Steuereinheit:1,Wasser:75
+Panzerplatte I|F|60|1|2400|Strukturplatten:10,Eisen:50,Nickel:8
+Panzerplatte II|F|180|1|24000|Rumpfsegment:2,Eisen:100,Nickel:30,Kohlenstoff:10,Wasser:50
+Frachtraumerweiterung I|F|60|1|2400|Eisen:40,Aluminium:12
+Frachtraumerweiterung II|F|180|1|31800|Steuereinheit:3,Eisen:90,Aluminium:36
+Frachtcontainer S|F|60|1|0|Aluminium:8,Eisen:3
+Frachtcontainer M|F|120|1|0|Aluminium:28,Eisen:9
+Frachtcontainer L|F|240|1|0|Aluminium:70,Eisen:20,Steuereinheit:1
+Sicherheitscontainer S|F|90|1|0|Frachtcontainer S:1,Schaltkreise:2,Strukturplatten:4
+Sicherheitscontainer M|F|180|1|0|Frachtcontainer M:1,Schaltkreise:4,Strukturplatten:12
+Sicherheitscontainer L|F|300|1|0|Frachtcontainer L:1,Schaltkreise:8,Strukturplatten:30
+Kabelbaum S I|F|60|1|0|Eisen:4,Leiterkabel:1
+Kabelbaum M I|F|90|1|8000|Eisen:20,Leiterkabel:12
+Kabelbaum L I|F|90|1|15000|Eisen:40,Leiterkabel:24
+Kühlkörper I|F|60|1|2400|Aluminium:30,Leiterkabel:8
+Nachbrenner|F|60|1|2400|Eisen:30,Nickel:10,Leiterkabel:8
+Schubverstärker|F|60|1|2400|Eisen:30,Nickel:10,Leiterkabel:6
+Zielrechner|F|90|1|2400|Schaltkreise:4,Silizium:20,Aluminium:6
+Nachführrechner|F|90|1|2400|Schaltkreise:4,Silizium:20,Aluminium:6
+Strukturverstärkung|F|60|1|2400|Eisen:50,Aluminium:10
+Schmelze an Bord I|F|60|1|3600|Eisen:30,Kohlenstoff:12
+Waffenverstärker|F|90|1|2400|Schaltkreise:3,Leiterkabel:6,Eisen:10
+Warp-Stabilisator|F|60|1|2400|Eisen:30,Nickel:10,Schaltkreise:1
+Railgun-Stabilisator|F|60|1|2400|Eisen:30,Nickel:10,Schaltkreise:1
+Raketenlenkung|F|60|1|2400|Schaltkreise:3,Silizium:15,Aluminium:10
+Abbauverstärker|F|90|1|2400|Schaltkreise:3,Fokuslinse:2,Silizium:15
+Nanitenreparatur|F|90|1|2400|Schaltkreise:3,Silizium:15,Eisen:20
+Warp-Störer I|F|90|1|2400|Leiterkabel:12,Schaltkreise:3,Eisen:20
+Ionenfokussierer|F|60|1|2400|Fokuslinse:2,Schaltkreise:2,Silizium:10
+Resistenzbeschichtung Ballistik I|F|60|1|2400|Eisen:40,Nickel:10
+Resistenzbeschichtung Antimaterie I|F|60|1|2400|Eisen:40,Kohlenstoff:10
+Leichtbaustreben|F|60|1|2400|Kohlenstoff:40,Aluminium:15
+AM-Raketenwerfer I|F|180|1|10700|Eisen:24,Schaltkreise:6,Steuereinheit:3
+AM-Raketenwerfer II|F|180|1|40000|Läufe:3,Düsen:4,Steuereinheit:3,Eisen:20
+Falke|F|60|5|0|Eisen:1,Speicherzellen:1,Treibstoff (CO/O₂):2,Schwefel:2
+Ausrichthilfe|F|60|1|2400|Schaltkreise:2,Aluminium:20,Eisen:10
+Batterie II|F|120|1|27000|Energieblock:9,Eisen:12,Nickel:9,Schwefel:12,Wasser:55
+Dynamo-Regler|F|60|1|2400|Leiterkabel:12,Schaltkreise:2,Eisen:10
+Energieverstärker|F|60|1|2400|Spulen:2,Leiterkabel:4,Schaltkreise:1
+Großer Sammler|F|90|1|2400|Rumpfsegment:1,Düsen:2,Spulen:2
+Ionenkanone II|F|180|1|33600|Emitter:2,Spulen:3,Energieblock:1,Eisen:20,Wasser:70
+Emitter|F|45|1|0|Alien-Kristall:1,Aluminium:2,Fokuslinse:1
+Kabelbaum L II|F|180|1|60000|Eisen:80,Leiterkabel:48,Steuereinheit:1
+Kabelbaum M II|F|180|1|43200|Eisen:40,Leiterkabel:24,Steuereinheit:1
+Kabelbaum S II|F|120|1|43200|Eisen:30,Leiterkabel:24
+Reichweitenverstärker|F|60|1|2400|Fokuslinse:2,Schaltkreise:1,Aluminium:15
+Resistenzbeschichtung Antimaterie II|F|180|1|30000|Eisen:100,Kohlenstoff:30,Steuereinheit:1
+Resistenzbeschichtung Ballistik II|F|180|1|30000|Eisen:100,Nickel:30,Steuereinheit:1
+Resistenzbeschichtung Ionen I|F|60|1|2400|Eisen:40,Alien-Kristall:10
+Schrottschneider|F|60|1|7300|Düsen:2,Spulen:2,Schaltkreise:2,Eisen:12
+Stasis-Netz|F|60|1|2400|Leiterkabel:10,Schaltkreise:2,Eisen:15
+Zielmarkierer|F|60|1|2400|Fokuslinse:1,Schaltkreise:2,Aluminium:10
+Deflektor-Härter|F|90|1|2400|Alien-Kristall:10,Schaltkreise:2,Eisen:10
+Deflektor-Taktgeber|F|90|1|2400|Alien-Kristall:6,Schaltkreise:2,Leiterkabel:4
+Deflektorverstärker I|F|90|1|2400|Alien-Kristall:8,Schaltkreise:1,Eisen:10
+Deflektor-Modul I|F|180|1|0|Alien-Kristall:20,Schaltkreise:2,Energieblock:1
+Geschosse (Eisenkern)#Metallsplitter|F|30|50|0|Metallsplitter:3
+Abbau-Fahrzeug|F|120|1|11700|Spulen:3,Speicherzellen:3,Träger:3|40 Eridani B
+Forschungsstation|F|480|1|46200|Schaltkreise:20,Spulen:10,Träger:10|40 Eridani B
+Gangknoten|F|30|1|2640|Strukturplatten:2,Träger:2|40 Eridani B
+Gangstück|F|10|1|40|Strukturplatten:1,Silizium:1|40 Eridani B
+Gewächshaus|F|720|1|68500|Strukturplatten:27,Träger:27,Silizium:54|40 Eridani B
+Insektenfarm|F|360|1|34400|Strukturplatten:39,Leiterkabel:20|40 Eridani B
+Klonkammer|F|180|1|17200|Speicherzellen:9,Strukturplatten:9|40 Eridani B
+Klonzentrum|F|720|1|63800|Schaltkreise:40,Speicherzellen:20,Xeno-Resonator:1,Biomasse-Startkultur:1|40 Eridani B
+Luftkuppel|F|120|1|11500|Strukturplatten:8,Silizium:16|40 Eridani B
+Mischanlage|F|240|1|23000|Spulen:9,Strukturplatten:19|40 Eridani B
+Mühle|F|180|1|17400|Spulen:7,Träger:7|40 Eridani B
+Solarfeld|F|180|1|17100|Photozellen:16,Leiterkabel:5|40 Eridani B
+Verwaltungszentrum|F|720|1|68700|Strukturplatten:40,Träger:20,Schaltkreise:20|40 Eridani B
+Wasserpumpe|F|480|1|45500|Düsen:15,Spulen:15,Strukturplatten:15|40 Eridani B
+Fokuslinse#Bord|B|180|4|0|Silizium:12
+Treibstoff (CO/O₂)#Bord|B|45|14|0|Kohlenstoff:4,Sauerstoff:6
+Ionenkanone I#Reparatur|F|120|1|9000|Beschädigte Ionenkanone I:1,Emitter:1,Spulen:2
+Abwehr-Booster|L|60|1|0|Heilkraut:7,Wasser:7
+Angriffs-Booster|L|60|1|0|Heilkraut:7,Wasser:7
+Bergbau-Booster|L|60|1|0|Heilkraut:7,Wasser:7
+Flug-Booster|L|60|1|0|Heilkraut:7,Wasser:7
+Medizinkiste|L|60|3|0|Heilkraut:7,Wasser:7
+Erd-Whisky|L|60|1|0|Weizenschrot:3,Wasser:7
+Biomasse-Startkultur|L|60|1|0|Protein:16,Arbeitsklon:16,Heilkraut:3`;
+/* Raffinerie-Schmelzrezepte mit mehreren Outputs (exakte Spielwerte, keine Ausbeute-Abzüge mehr).
+   Format: Name|Sekunden|Gebühr Cr|Zutat:Menge|Ergebnis:Menge,Ergebnis:Menge,… */
+const DATA2 = `Silikatgestein schmelzen|60|649|Silikatgestein:60|Silizium:16,Sauerstoff:21,Aluminium:5,Schlacke:10
+Rohschrott schmelzen|120|1164|Rohschrott:120|Eisen:37,Aluminium:10,Nickel:5,Schlacke:27
+Große Schrottteile zerlegen und schmelzen|60|1463|Große Schrottteile:20|Eisen:32,Nickel:10,Aluminium:7,Leiterkabel:9
+Eisen-Nickel-Erz schmelzen|40|722|Eisen-Nickel-Erz:40|Eisen:25,Nickel:7
+Kohlenstoff gewinnen|40|505|Kohlenstoff-Erz:40|Kohlenstoff:21,Schwefel:5
+Kometeneis schmelzen|15|168|Kometeneis:20|Wasser:14
+Helium-3 herauslösen|90|1634|Helium-3-Erz:60|Helium-3:5,Wasser:32
+Metallsplitter einschmelzen|30|518|Metallsplitter:30|Eisen:18,Nickel:5
+Große Schrottteile (Bord)|180|0|Große Schrottteile:20|Eisen:25,Nickel:8,Aluminium:5,Leiterkabel:7|B
+Kohlenstoff gewinnen (Bord)|120|0|Kohlenstoff-Erz:40|Kohlenstoff:16,Schwefel:4|B
+Kometeneis schmelzen (Bord)|45|0|Kometeneis:20|Wasser:11|B
+Rohschrott schmelzen (Bord)|360|0|Rohschrott:120|Eisen:29,Aluminium:8,Nickel:4,Schlacke:21|B
+Silikatgestein schmelzen (Bord)|180|0|Silikatgestein:60|Silizium:12,Sauerstoff:16,Aluminium:4,Schlacke:8|B
+Alien-Kristallsplitter sortieren|60|0|Alien-Kristallsplitter:20|Metallsplitter:3,Alien-Kristall:1|F
+Beschädigte Ionenkanone I zerlegen|60|0|Beschädigte Ionenkanone I:1|Emitter:1,Spulen:2,Eisen:10|F
+Wrackteile zerlegen|60|0|Wrackteile:1|Strukturplatten:4,Träger:2,Leiterkabel:3|F
+Saatgut-Tresor öffnen|10|0|Saatgut-Tresor:1|Hanfsamen:1,Weizensaat:1,Heilkrautsamen:1|F`;
+/* Datenstand: bei älterem Speicherstand bleiben Preise, Stationen, Einstellungen und eigene Rezepte erhalten;
+   Standard-Rezepte werden erneuert und neue Waren ergänzt. */
+const DATA_VER = 6;
+const VOL = {Eisen: 0.15};
+/* Handelswaren, Loot und Kolonie-Waren aus dem Wiki (ohne eigenes Rezept), damit sie im Inventar erkannt werden */
+const EXTRA = ['Echter Kaffee', 'Eingeschlossenes Gas', 'Flugschreiber', 'Kristallgeode', 'Meteoriteneisen', 'Papierbuch', 'Schallplatte', 'Sternenstaub-Phiole', 'Stilles Auge', 'Versiegelte Frachtkapsel', 'Xeno-Glyphenplatte', 'Xeno-Kondensator', 'Xeno-Datenkern', 'Alien-Bruchstück', 'Dünger', 'Fruchtbare Erde', 'Pflanzenreste', 'Rohboden', 'Weizen']; /* m³ laut Wiki; weitere Volumen stehen auf den Item-Seiten und fehlen noch (Platzhalter 1) */
+function migrate(s) {
+  const d = defaults(), have = new Set((s.goods || []).map(g => g.id));
+  return {...d, ...s, dataVer: DATA_VER,
+    goods: [...(s.goods || []).map(g => VOL[g.id] && g.vol === 1 ? {...g, vol: VOL[g.id]} : g), ...d.goods.filter(g => !have.has(g.id))],
+    recipes: [...d.recipes, ...(s.recipes || []).filter(r => !/^(r|d|dm)\d{1,3}$/.test(r.id))]};
+}
+function parseData() {
+  const recipes = [], used = new Set(), made = new Set(), ores = new Set();
+  DATA.trim().split('\n').forEach((ln, i) => {
+    const [o, w, s, y, fee, ing, sys] = ln.split('|'), out = o.split('#')[0];
+    const ings = ing.split(',').map(x => { const [g, q] = x.split(':'); return {good:g, qty:+q}; });
+    ings.forEach(x => used.add(x.good)); made.add(out);
+    recipes.push({id:'d' + i, out, label:o.replace('#', ' – '), yield:+y, where:WH[w], exact:w === 'E' || w === 'B', sys:sys || '', secs:+s, fee:+fee, ing:ings});
+  });
+  const parseL = t => t.split(',').map(x => { const [g, q] = x.split(':'); return {good:g, qty:+q}; });
+  DATA2.trim().split('\n').forEach((ln, i) => {
+    const [name, s, fee, ing, outs, w] = ln.split('|'), os = parseL(outs), ings = parseL(ing);
+    ings.forEach(x => ores.add(x.good)); os.forEach(x => made.add(x.good));
+    recipes.push({id:'dm' + i, out:os[0].good, outs:os, label:name, yield:os[0].qty, where:w === 'B' ? 'Schmelze an Bord' : w === 'F' ? 'Fabrik' : 'Raffinerie', exact:true, secs:+s, fee:+fee, ing:ings});
+  });
+  const fuel = n => n.startsWith('Treibstoff') || n === 'Sprungtank, gefüllt';
+  const goods = [...new Set([...used, ...made, ...ores, ...EXTRA])].sort((a, b) => a.localeCompare(b, 'de')).map(n => ({id:n, name:n, vol:VOL[n] ?? 1, cat: fuel(n) ? 'Treibstoff' : ores.has(n) && !made.has(n) ? 'Erz' : made.has(n) && !used.has(n) ? 'Endprodukt' : 'Zwischenprodukt'}));
+  return {goods, recipes};
+}
+let state = defaults();
+const ui = {tab:(() => { try { return localStorage.getItem('sg_tab') || 'trade'; } catch (e) { return 'trade'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"perHour",d:-1}}, f:{sys:"",st:"",min:0}, hst:"*", confirmReset:false, json:""};
+
+/* ---- Speicher ---- */
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function loadSaved() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+
+/* Datenquelle: liefert {"wareId|stationId": {buy, sell, ts}}.
+   PLATZHALTER für eine Live-Quelle: hier z. B. fetch("https://…/preise.json") einbauen
+   und das Ergebnis im selben Format zurückgeben. Der Rest der Seite bleibt unverändert. */
+async function loadMarketData() {
+  const s = loadSaved();
+  return s && s.prices ? s.prices : null;
+}
+
+/* ---- Hilfsfunktionen ---- */
+const G = id => state.goods.find(g => g.id === id);
+const S = id => state.stations.find(s => s.id === id);
+const num = v => typeof v === "number" && isFinite(v);
+function parseNum(t) {
+  t = String(t).trim().replace(/\s/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = parseFloat(t);
+  return isFinite(n) ? n : null;
+}
+const price = (g, s, f) => { const p = state.prices[g + "|" + s]; return p && num(p[f]) && p[f] > 0 ? p[f] : (REF[g] || null); };
+function best(g, st, f) {
+  if (st !== "*") return price(g, st, f);
+  const v = state.stations.map(s => price(g, s.id, f)).filter(num);
+  return v.length ? (f === "buy" ? Math.min(...v) : Math.max(...v)) : null;
+}
+function travel(a, b) { const t = state.settings.travel; const v = t[a + "|" + b] ?? t[b + "|" + a]; return num(v) && v > 0 ? v : null; }
+const gain = (v, suf = "", unk = "unbekannt") => v == null ? `<span class="u">${unk}</span>` : `<span class="${v > 0 ? "g" : v < 0 ? "r" : ""}">${fmt(v)}${suf}</span>`;
+function age(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  return m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tg`;
+}
+const opts = (list, sel, lab = x => x.name, val = x => x.id) => list.map(x => `<option value="${esc(val(x))}"${val(x) === sel ? " selected" : ""}>${esc(lab(x))}</option>`).join("");
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 3500); }
+
+/* ---- Sortierbare Tabelle ---- */
+function tbl(cols, rows, key) {
+  const s = ui.sort[key], c = cols.find(x => x.k === s.k) || cols[0];
+  const rs = [...rows].sort((p, q) => {
+    const a = c.v(p), b = c.v(q);
+    if (a == null && b == null) return 0; if (a == null) return 1; if (b == null) return -1;
+    return (a < b ? -1 : a > b ? 1 : 0) * s.d;
+  });
+  return `<div class="tw"><table><thead><tr>${cols.map(x => `<th data-sort="${key}:${x.k}">${x.l}${x.k === s.k ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${rs.map(r => `<tr>${cols.map(x => `<td>${x.f(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+const HINT = `<div class="hint">Trage zuerst Preise ein: Tab „Preise“, je Ware und Station Kauf- und Verkaufspreis (mindestens zwei Stationen für den Handel).</div>`;
+
+/* ---- Referenzpreise (Wiki-Grundpreis, Markt tau Ceti), Schiffe, Prüfungen, Tastatur ---- */
+const REF = Object.fromEntries(`Aluminium|240;Deuterium|2700;Eisen|185;Helium-3|2500;Kohlenstoff|220;Nickel|370;Sauerstoff|90;Schlacke|20;Schwefel|85;Silizium|200;Wasser|120;Eisen-Nickel-Erz|100;Große Schrottteile|400;Helium-3-Erz|150;Kohlenstoff-Erz|70;Kometeneis|50;Rohschrott|57;Silikatgestein|60;Metallsplitter|175;Alien-Kristall|1500;Düsen|960;Emitter|3450;Fokuslinse|580;Harte Fokuslinse|665;Läufe|1480;Leiterkabel|370;Photozellen|530;Präzisionslinse|865;Schaltkreise|795;Speicherzellen|870;Spulen|850;Strukturplatten|425;Träger|840;Antriebskern|3450;Energieblock|2200;Rumpfsegment|4750;Steuereinheit|1850;Frachtcontainer S|4500;Frachtcontainer M|15000;Frachtcontainer L|40000;Sicherheitscontainer S|7500;Sicherheitscontainer M|24000;Sicherheitscontainer L|64000;Falke|250;Geschosse (Eisenkern)|15;Naniten-Paste|980;Sprungtank|933;Sprungtank, gefüllt|16417;Strukturpaste|490;Treibstoff (CO/O₂)|100;Abbauverstärker|9300;AM-Raketenwerfer I|30500;AM-Raketenwerfer II|78500;Antrieb I|1750;Antrieb II|80000;Ausrichthilfe|11000;Batterie I|13500;Batterie II|80000;Bergbaulaser I|13500;Bergbaulaser II|80000;Deflektor-Härter|31000;Deflektor-Modul I|52000;Deflektor-Taktgeber|20500;Deflektorverstärker I|25500;Dynamo-Regler|9450;Energieverstärker|6550;Frachtraumerweiterung I|13500;Frachtraumerweiterung II|80000;Großer Sammler|10500;Ionenfokussierer|7800;Ionenkanone I|30000;Ionenkanone II|82000;Kabelbaum L I|36500;Kabelbaum L II|123000;Kabelbaum M I|19000;Kabelbaum M II|84000;Kabelbaum S I|1100;Kabelbaum S II|80000;Kühlkörper I|12500;Leichtbaustreben|15500;Nachbrenner|14000;Nachführrechner|11000;Nanitenreparatur|11500;Panzerplatte I|18000;Panzerplatte II|85500;Railgun I|30500;Railgun II|83000;Railgun-Stabilisator|13000;Raketenlenkung|10500;Reichweitenverstärker|8800;Resistenzbeschichtung Antimaterie I|12500;Resistenzbeschichtung Antimaterie II|73000;Resistenzbeschichtung Ballistik I|14000;Resistenzbeschichtung Ballistik II|77000;Resistenzbeschichtung Ionen I|34500;Schmelze an Bord I|13500;Schrottschneider|18000;Schubverstärker|14000;Solarzelle I|15500;Stasis-Netz|9850;Strukturverstärkung|14500;Waffenverstärker|8650;Warp-Stabilisator|13000;Warp-Störer I|11500;Zielmarkierer|7700;Zielrechner|11000;Abbau-Fahrzeug|27500;Forschungsstation|110000;Gangknoten|6870;Gangstück|687;Gewächshaus|165000;Insektenfarm|82500;Klonkammer|41200;Klonzentrum|165000;Luftkuppel|27500;Mischanlage|55000;Mühle|41200;Solarfeld|41200;Verwaltungszentrum|165000;Wasserpumpe|110000;Xeno-Resonator|3000;Biomasse-Startkultur|2200;Abwehr-Booster|5730;Angriffs-Booster|5730;Bergbau-Booster|5730;Flug-Booster|5730;Arbeitsklon|68;Protein|68;Dünger|26;Fruchtbare Erde|23;Hanf|189;Hanfsamen|568;Heilkraut|321;Heilkrautsamen|964;Pflanzenreste|33;Rohboden|5;Weizen|216;Weizensaat|648;Weizenschrot|261;Alien-Bruchstück|5900;Alien-Kristallsplitter|100;Beschädigte Ionenkanone I|6000;Wrackteile|2000;Saatgut-Tresor|2200;Erd-Whisky|3000;Medizinkiste|1800;Echter Kaffee|1500;Eingeschlossenes Gas|3000;Flugschreiber|6000;Kristallgeode|2500;Meteoriteneisen|3500;Papierbuch|2000;Schallplatte|2500;Sternenstaub-Phiole|2000;Stilles Auge|25000;Versiegelte Frachtkapsel|8000;Xeno-Datenkern|5000;Xeno-Glyphenplatte|4000;Xeno-Kondensator|2500;Deflektor-Modul II|221500;Deflektor-Nachlader|220500;Deflektorverstärker II|191000;Kühlkörper II|142500;Langrohr-Ionenkanone|159500;Resistenzbeschichtung Ionen II|228500;Sprungantrieb I|173913;Warp-Störer II|156500`.split(';').map(x => x.split('|')).map(([n, v]) => [n, +v]));
+const refTxt = g => REF[g] ? 'Ø ' + fmt(REF[g]) : '';
+/* Warnt bei Zahlendrehern: Preis weicht mehr als Faktor 4 vom Wiki-Grundpreis ab */
+const refWarn = (g, v) => !!REF[g] && v != null && (v < REF[g] / 4 || v > REF[g] * 4);
+const isOld = (g, s) => { const p = state.prices[g + '|' + s]; return !!p && Date.now() - p.ts > 864e5; };
+/* Frachtraum laut Wiki (m³); Container/Erweiterungen sind nicht eingerechnet */
+const SHIPS = [['Matsushima', 121], ['Weasel', 250], ['Moskva', 80], ['GX3', 3000], ['Armadillo', 800], ['Märzbach', 60]];
+/* Bereinigt Speicherstand/Import: fehlende Felder, ungültige Zahlen, kaputte Rezepte */
+function sanitize(s) {
+  s.goods = (s.goods || []).filter(g => g && g.id && g.name); s.goods.forEach(g => { if (!(g.vol > 0)) g.vol = 1; });
+  s.stations = (s.stations || []).filter(x => x && x.id && x.name);
+  s.recipes = (s.recipes || []).filter(r => r && r.id && Array.isArray(r.ing) && r.ing.every(i => i && i.good && i.qty > 0) && (r.outs ? r.outs.length && r.outs.every(o => o.good && o.qty >= 0) : r.out) && r.secs >= 0 && r.yield >= 0);
+  s.prices = s.prices && typeof s.prices === 'object' ? s.prices : {};
+  s.mode = s.mode && typeof s.mode === 'object' ? s.mode : {};
+  s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
+  s.base = s.base && typeof s.base === 'object' ? s.base : {};
+  s.settings = Object.assign({cargo: 100, travel: {}}, s.settings || {});
+  if (!(s.settings.cargo > 0)) s.settings.cargo = 100;
+  if (!s.settings.travel || typeof s.settings.travel !== 'object') s.settings.travel = {};
+  return s;
+}
+/* Auswahlen im UI zurücksetzen, wenn Station/Tab nicht mehr existiert */
+function sanitizeUi() {
+  const has = id => state.stations.some(s => s.id === id);
+  if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'trade';
+  if (ui.hst !== '*' && !has(ui.hst)) ui.hst = '*';
+  if (ui.f.st && !has(ui.f.st)) ui.f.st = '';
+  if (ui.lastSt && !has(ui.lastSt)) ui.lastSt = '';
+  if (ui.ocr && !has(ui.ocr.station)) ui.ocr.station = state.stations[0]?.id;
+}
+/* Suche im Preise-Tab ohne Neuaufbau (Fokus bleibt erhalten) */
+document.addEventListener('input', e => {
+  if (e.target.dataset.q === undefined) return;
+  ui.q = e.target.value.toLowerCase();
+  document.querySelectorAll('#p-prices tr[data-gn]').forEach(tr => { tr.hidden = !!ui.q && !tr.dataset.gn.includes(ui.q); });
+});
+/* Enter springt zum nächsten Preisfeld, „/“ öffnet die Suche */
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key === 'Enter' && t.dataset && t.dataset.price !== undefined) {
+    const all = [...document.querySelectorAll('#p-prices [data-price]')].filter(x => !x.closest('tr').hidden), i = all.indexOf(t);
+    if (all[i + 1]) { e.preventDefault(); all[i + 1].focus(); all[i + 1].select(); }
+  } else if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) {
+    e.preventDefault(); ui.tab = 'prices'; render();
+    const q = document.getElementById('q'); if (q) q.focus();
+  }
+});
+
+/* ---- Handel ---- */
+function tradeRows() {
+  const out = [], c = Number(state.settings.cargo) || 0;
+  for (const g of state.goods) for (const a of state.stations) for (const b of state.stations) {
+    if (a.id === b.id) continue;
+    const bu = price(g.id, a.id, "buy"), se = price(g.id, b.id, "sell");
+    if (bu == null || se == null) continue;
+    const m = se - bu, units = g.vol > 0 ? Math.floor(c / g.vol) : 0, load = m * units, t = travel(a.id, b.id), old = isOld(g.id, a.id) || isOld(g.id, b.id);
+    out.push({g, a, b, bu, se, m, units, load, t, pct: bu > 0 ? m / bu * 100 : null, perM3: g.vol > 0 ? m / g.vol : null, perMin: t ? load / (t * (state.settings.round ? 2 : 1)) : null, old});
+  }
+  return out;
+}
+function renderTrade() {
+  const f = ui.f;
+  let rows = tradeRows().filter(r => (!f.sys || r.a.system === f.sys || r.b.system === f.sys) && (!f.st || r.a.id === f.st || r.b.id === f.st) && (!f.min || (r.pct != null && r.pct >= f.min)));
+  const systems = [...new Set(state.stations.map(s => s.system))];
+  const cols = [
+    {k:"g", l:"Ware", v:r => r.g.name, f:r => esc(r.g.name) + (r.old ? ' <span class="u" title="Preis älter als 24 Std">⏱</span>' : '')},
+    {k:"a", l:"Kaufen in", v:r => r.a.name, f:r => esc(r.a.name)},
+    {k:"b", l:"Verkaufen in", v:r => r.b.name, f:r => esc(r.b.name)},
+    {k:"bu", l:"Kauf", v:r => r.bu, f:r => money(r.bu)},
+    {k:"se", l:"Verkauf", v:r => r.se, f:r => money(r.se)},
+    {k:"m", l:"Marge", v:r => r.m, f:r => gain(r.m, " Cr")},
+    {k:"pct", l:"Marge %", v:r => r.pct, f:r => gain(r.pct, " %")},
+    {k:"perM3", l:"Gewinn/m³", v:r => r.perM3, f:r => gain(r.perM3, " Cr")},
+    {k:"load", l:"Gewinn/Ladung", v:r => r.load, f:r => gain(r.load, " Cr") + ` <span class="rank">(${r.units} Stk.)</span>`},
+    {k:"perMin", l:"Gewinn/Min", v:r => r.perMin, f:r => gain(r.perMin, " Cr", "keine Reisezeit")}
+  ];
+  return `<div class="card"><div class="row">
+    <label>Sternsystem<select data-f="sys"><option value="">Alle</option>${opts(systems.map(x => ({n:x})), f.sys, x => x.n, x => x.n)}</select></label>
+    <label>Station<select data-f="st"><option value="">Alle</option>${opts(state.stations, f.st)}</select></label>
+    <label>Mindestmarge (%)<input data-f="min" inputmode="decimal" value="${f.min ? String(f.min).replace(".", ",") : ""}" placeholder="0"></label>
+    <label>Frachtraum (m³)<input data-set="cargo" inputmode="decimal" value="${state.settings.cargo}"></label><label>Schiff<select data-ship><option value="">Preset…</option>${SHIPS.map(([n, c]) => `<option value="${c}">${n} (${c} m³)</option>`).join('')}</select></label><label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-round${state.settings.round ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Rückfahrt einrechnen</label>
+  </div></div>` + (rows.length ? tbl(cols, rows, "trade") : HINT);
+}
+
+/* ---- Profit- und Entscheidungsanalyse je Zielprodukt (alles je 1 Stück, Mengen anteilig) ---- */
+const targets = () => [...new Set(state.recipes.filter(r => !r.outs && recOk(r)).map(r => r.out))].map(G).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+const newAcc = () => ({raw:{}, made:{}, fee:0, secs:0});
+/* Rezeptwahl: günstigstes Rezept nach aktuellen Zutaten-Einstellungen, sonst das erste */
+function pickRecipe(g, seen) {
+  const rs = state.recipes.filter(r => r.out === g && !r.outs && outPerPass(r) >= 1);
+  if (!rs.length || seen.includes(g)) return null;
+  let b = rs[0], bc = Infinity;
+  for (const r of rs) { const c = recCost(r, ui.hst, [...seen, g]); if (c != null && c < bc) { bc = c; b = r; } }
+  return b;
+}
+/* Kette bis zu den Rohstoffen auflösen: Rohstoffmengen, hergestellte Mengen je Ware, Gebühren, Zeit */
+function expand(g, q, seen, a) {
+  const r = pickRecipe(g, seen);
+  if (!r) { a.raw[g] = (a.raw[g] || 0) + q; return a; }
+  const p = q / outPerPass(r);
+  a.made[g] = (a.made[g] || 0) + q; a.fee += p * (r.fee || 0); a.secs += p * r.secs;
+  for (const i of r.ing) expand(i.good, p * i.qty, [...seen, g], a);
+  return a;
+}
+function valueOf(raw, f) {
+  let s = 0; const miss = [];
+  for (const [g, q] of Object.entries(raw)) { const p = best(g, ui.hst, f); if (p == null) miss.push(G(g)?.name || g); else s += q * p; }
+  return {s, miss};
+}
+/* Günstigste Beschaffung je Stück: pro Zutat entweder kaufen oder herstellen (rekursiv) */
+function cheapest(g, seen, top) {
+  const buy = top ? null : best(g, ui.hst, 'buy');
+  let m = null;
+  if (!seen.includes(g)) for (const r of state.recipes) {
+    const n = r.out === g && !r.outs ? outPerPass(r) : 0;
+    if (n < 1) continue;
+    let c = r.fee || 0, t = r.secs, ok = true; const buys = {};
+    for (const i of r.ing) {
+      const x = cheapest(i.good, [...seen, g], false);
+      if (!x) { ok = false; break; }
+      c += i.qty * x.cost; t += i.qty * x.secs;
+      for (const [k, v] of Object.entries(x.buys)) buys[k] = (buys[k] || 0) + v * i.qty / n;
+    }
+    if (ok && (!m || c / n < m.cost)) m = {cost:c / n, secs:t / n, buys};
+  }
+  return buy != null && (!m || buy <= m.cost) ? {cost:buy, secs:0, buys:{[g]:1}} : m;
+}
+function analysisRows(T) {
+  const st = ui.hst, a = expand(T, 1, [], newAcc()), rows = [];
+  const sellT = best(T, st, 'sell'), nameT = G(T).name, missT = sellT == null ? [nameT] : [];
+  const add = (name, rev, cost, secs, miss, note) => {
+    const ok = !miss.length && rev != null && cost != null, net = ok ? rev - cost : null;
+    rows.push({name, rev:ok ? rev : null, cost:ok ? cost : null, net, miss, note, perMin: ok && secs > 0 ? net / (secs / 60) : null});
+  };
+  const rs = valueOf(a.raw, 'sell');
+  add('1. Rohmaterial verkaufen', rs.s, 0, 0, rs.miss, 'ohne Weiterverarbeitung');
+  for (const X of Object.keys(a.made)) {
+    if (X === T) continue;
+    const sub = expand(X, a.made[X], [], newAcc()), miss = [], sx = best(X, st, 'sell'), rem = {};
+    if (sx == null) miss.push(G(X)?.name || X);
+    for (const [g, q] of Object.entries(a.raw)) { const d = q - (sub.raw[g] || 0); if (d > 1e-9) rem[g] = d; }
+    const rr = valueOf(rem, 'sell'); miss.push(...rr.miss);
+    add('2. Teil: bis ' + (G(X)?.name || X), a.made[X] * (sx || 0) + rr.s, sub.fee, sub.secs, miss, 'Rest als Rohmaterial verkauft');
+  }
+  add('3. Komplett selbst herstellen', sellT, a.fee, a.secs, missT, 'Rohstoffe selbst abgebaut');
+  const rb = valueOf(a.raw, 'buy');
+  add('4a. Zukauf: nur Rohstoffe', sellT, rb.s + a.fee, a.secs, [...rb.miss, ...missT], 'alle Rohstoffe zugekauft');
+  const c = cheapest(T, [], true);
+  add('4b. Zukauf: optimiert', sellT, c ? c.cost : null, c ? c.secs : 0, c ? missT : [...rb.miss, ...missT], c ? 'Kaufe ' + Object.entries(c.buys).map(([g, q]) => fmt(q) + '× ' + (G(g)?.name || g)).join(', ') : 'Rohstoffe oder Zwischenprodukte zukaufen');
+  return {rows, a};
+}
+function analysis() {
+  const ts = targets();
+  if (!ts.length) return '';
+  if (!ts.some(g => g.id === ui.target)) ui.target = (ts.find(g => g.name === 'Solarzelle I') || ts[0]).id;
+  const {rows, a} = analysisRows(ui.target), ok = rows.filter(r => r.net != null).sort((x, y) => y.net - x.net);
+  const rawRow = rows[0], top = ok[0], sec = ok[1];
+  const per = ok.filter(r => r.perMin != null).sort((x, y) => y.perMin - x.perMin)[0];
+  const msg = !top
+    ? `<div class="hint">Für diese Kette fehlen noch Preise (Details in der Tabelle). Trage sie im Tab „Preise“ ein, dann erscheint hier die Empfehlung.</div>`
+    : `<div style="font-size:1.1rem"><b>Beste Strategie:</b> ${esc(top.name.replace(/^\w+\.\s*/, ''))} – Reingewinn ${gain(top.net, ' Cr')} je Stück</div><div class="sub">${top === rawRow ? 'Weiterverarbeiten lohnt sich mit den aktuellen Preisen nicht.' : rawRow.net != null ? `Das sind ${money(top.net - rawRow.net)} mehr als der reine Rohstoffverkauf.` : 'Für den Rohstoffverkauf fehlen Preise.'}${sec ? ` Vorsprung vor „${esc(sec.name.replace(/^\w+\.\s*/, ''))}“: ${money(top.net - sec.net)}.` : ''}${per && per !== top ? ` Pro Minute am besten: ${esc(per.name.replace(/^\w+\.\s*/, ''))} (${money(per.perMin)}/Min).` : ''}</div>`;
+  const cell = v => v == null ? '<span class="u">–</span>' : money(v);
+  const body = rows.map(r => `<tr><td>${esc(r.name)}<br><span class="rank">${r.miss.length ? '<span class="u">Preis fehlt: ' + esc(r.miss.join(', ')) + '</span>' : esc(r.note)}</span></td><td>${cell(r.rev)}</td><td>${cell(r.cost)}</td><td>${gain(r.net, ' Cr', '–')}</td><td>${gain(r.perMin, ' Cr', '–')}</td></tr>`).join('');
+  const rawList = Object.entries(a.raw).map(([g, q]) => `${fmt(q)}× ${esc(G(g)?.name || g)}`).join(', ');
+  return `<div class="card"${top ? ' style="border:2px solid var(--ac)"' : ''}><div class="row"><label>Zielprodukt (Produktionskette)<select data-target>${opts(ts, ui.target)}</select></label><label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label></div>${msg}<div class="sub">Rohmaterial je Stück: ${rawList || '–'}. Gebühren ${money(a.fee)}, Herstellzeit ${fmt(a.secs / 60)} Min. (Abbau und Reise nicht eingerechnet.)</div></div><div class="tw"><table style="min-width:620px"><thead><tr><th>Strategie (je Stück)</th><th>Erlös</th><th>Kosten/Gebühren</th><th>Reingewinn</th><th>Gewinn/Min</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/* ---- Herstellen ---- */
+/* Ausbeute: Raffinerie 90 %, Schmelze an Bord 70 %, abgerundet je Durchgang (laut Wiki) */
+const YF = {'Raffinerie':0.9, 'Schmelze an Bord':0.7};
+function outPerPass(r) {
+  const w = r.where === 'Raffinerie/Bordschmelze' ? (state.settings.refit || 'Raffinerie') : r.where;
+  return r.exact ? r.yield : Math.floor(r.yield * (YF[w] ?? 1));
+}
+function unitCost(g, st, seen) {
+  const m = state.mode[g] || 'buy';
+  if (m === 'mine') return 0;
+  if (m === 'make' && !seen.includes(g)) {
+    const cs = state.recipes.filter(r => outsOf(r).some(o => o.good === g)).map(r => recCost(r, st, [...seen, g], g)).filter(num);
+    if (cs.length) return Math.min(...cs);
+  }
+  return best(g, st, 'buy');
+}
+/* Outputs eines Rezepts je Durchgang (auch Mehrfach-Outputs) */
+function outsOf(r) { return r.outs || [{good: r.out, qty: outPerPass(r)}]; }
+/* Gesamtkosten je Durchgang: Gebühr + Zutaten (Kaufpreis bzw. 0 bei „selbst abbauen“) */
+function recTotal(r, st, seen) {
+  let s = r.fee || 0;
+  for (const i of r.ing) { const c = unitCost(i.good, st, seen); if (c == null) return null; s += c * i.qty; }
+  return s;
+}
+/* Kosten je Stück der Ware g (Standard: Hauptprodukt). Bei Mehrfach-Outputs nach Marktwert verteilt, sonst nach Menge */
+function recCost(r, st, seen, g = r.out) {
+  const os = outsOf(r), o = os.find(x => x.good === g);
+  if (!o || o.qty < 1) return null;
+  const tot = recTotal(r, st, seen);
+  if (tot == null) return null;
+  if (os.length === 1) return tot / o.qty;
+  const pr = os.map(x => best(x.good, st, 'sell')), byVal = pr.every(num);
+  const w = os.map((x, i) => x.qty * (byVal ? pr[i] : 1)), sw = w.reduce((a, b) => a + b, 0);
+  return sw > 0 ? tot * w[os.indexOf(o)] / sw / o.qty : null;
+}
+function recRows() {
+  return state.recipes.filter(r => !r.outs && recOk(r)).map(r => {
+    const cost = recCost(r, ui.hst, [r.out]), sell = best(r.out, ui.hst, "sell");
+    const profit = cost != null && sell != null ? sell - cost : null;
+    return {r, g:G(r.out), cost, sell, profit, pct: profit != null && cost > 0 ? profit / cost * 100 : null,
+      perHour: profit != null && r.secs > 0 ? profit * outPerPass(r) * 3600 / r.secs : null};
+  }).filter(x => x.g);
+}
+/* ---- Schmelzrezepte mit mehreren Outputs: Gesamtwert aller Produkte vs. Erz direkt verkaufen ---- */
+function smeltRows() {
+  const st = ui.hst;
+  return state.recipes.filter(r => r.outs && recOk(r)).map(r => {
+    const miss = [];
+    const os = r.outs.map(o => { const p = best(o.good, st, 'sell'); if (p == null) miss.push(G(o.good)?.name || o.good); return {...o, val: p == null ? null : p * o.qty}; });
+    const imiss = r.ing.filter(i => unitCost(i.good, st, []) == null).map(i => G(i.good)?.name || i.good);
+    const inCost = recTotal(r, st, []), full = !miss.length;
+    const outVal = full ? os.reduce((a, o) => a + o.val, 0) : null;
+    const net = full && inCost != null ? outVal - inCost : null;
+    const sales = r.ing.map(i => { const p = best(i.good, st, 'sell'); return p == null ? null : p * i.qty; });
+    const oreSale = sales.every(num) ? sales.reduce((a, b) => a + b, 0) : null;
+    return {r, os, imiss, outVal, oreSale, net, gainVsSale: full && oreSale != null ? outVal - (r.fee || 0) - oreSale : null, perHour: net != null && r.secs > 0 ? net * 3600 / r.secs : null};
+  });
+}
+function smeltTable() {
+  const rows = smeltRows();
+  if (!rows.length) return '';
+  const cell = v => v == null ? '<span class="u">–</span>' : money(v);
+  const body = rows.map(x => `<tr><td>${esc(x.r.label)}<br><span class="rank">${x.r.ing.map(i => fmt(i.qty) + '× ' + esc(G(i.good)?.name || i.good)).join(', ')} · ${x.r.secs} s · Gebühr ${money(x.r.fee || 0)}</span>${x.imiss.length ? '<br><span class="u">Zutat ohne Preis: ' + esc(x.imiss.join(', ')) + ' (oder auf „selbst abbauen“ stellen)</span>' : ''}</td><td>${x.os.map(o => `${fmt(o.qty)}× ${esc(G(o.good)?.name || o.good)} <span class="rank">${o.val == null ? 'Preis fehlt' : money(o.val)}</span>`).join('<br>')}</td><td>${cell(x.outVal)}</td><td>${cell(x.oreSale)}</td><td>${gain(x.gainVsSale, ' Cr', '–')}</td><td>${gain(x.net, ' Cr', '–')}</td><td>${gain(x.perHour, ' Cr', '–')}</td></tr>`).join('');
+  return `<h2>Schmelzrezepte (mehrere Produkte)</h2><div class="sub">Je Durchgang. Mehrwert = Wert aller Produkte minus Gebühr minus Erlös, den du beim direkten Erzverkauf hättest. Netto = Produktwert minus Gebühr und Zutatenkosten (Erz: Marktpreis oder 0 bei „selbst abbauen“).</div><div class="tw"><table style="min-width:900px"><thead><tr><th>Rezept</th><th>Ergebnisse (Wert)</th><th>Wert Produkte</th><th>Erz direkt verkaufen</th><th>Mehrwert Einschmelzen</th><th>Netto/Durchgang</th><th>Netto/Std</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function renderMake() {
+  const rows = recRows();
+  const ings = [...new Set(state.recipes.flatMap(r => r.ing.map(i => i.good)))].map(G).filter(Boolean);
+  const cols = [
+    {k:"n", l:"Rezept", v:x => x.g.name, f:x => esc(x.r.label || x.g.name) + ` <span class="rank">${esc(x.r.where)}, ${x.r.secs} s, ${outPerPass(x.r)} Stk./Durchg.${x.r.fee ? ', Gebühr ' + money(x.r.fee) : ''}</span>`},
+    {k:"cost", l:"Herstellungskosten", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)},
+    {k:"sell", l:"Verkaufspreis", v:x => x.sell, f:x => x.sell == null ? `<span class="u">unbekannt</span>` : money(x.sell)},
+    {k:"profit", l:"Gewinn/Stück", v:x => x.profit, f:x => gain(x.profit, " Cr")},
+    {k:"pct", l:"Marge %", v:x => x.pct, f:x => gain(x.pct, " %")},
+    {k:"perHour", l:"Gewinn/Std", v:x => x.perHour, f:x => gain(x.perHour, " Cr")},
+    {k:"be", l:"Break-even", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)}
+  ];
+  return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label><label>Raffinerie-Rezepte laufen auf<select data-set="refit"><option>Raffinerie</option><option${state.settings.refit === 'Schmelze an Bord' ? ' selected' : ''}>Schmelze an Bord</option></select></label></div>
+  <div class="sub">Zutaten-Quelle je Ware (Kosten werden aus Zutatenpreisen berechnet; „Selbst abbauen“ = 0 Cr):</div>
+  <div class="row">${ings.map(g => `<label>${esc(g.name)}<select data-mode="${g.id}">
+    <option value="buy"${(state.mode[g.id] || "buy") === "buy" ? " selected" : ""}>Kaufen (Marktpreis)</option>
+    <option value="mine"${state.mode[g.id] === "mine" ? " selected" : ""}>Selbst abbauen (0 Cr)</option>
+    ${state.recipes.some(r => outsOf(r).some(o => o.good === g.id)) ? `<option value="make"${state.mode[g.id] === "make" ? " selected" : ""}>Herstellen (Rezept)</option>` : ""}
+  </select></label>`).join("")}</div></div>` + (rows.length ? tbl(cols, rows, "make") : HINT) + smeltTable();
+}
+
+/* ---- Screenshot-Erkennung (OCR) per Strg+V ---- */
+const OCR_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+async function loadTess() {
+  if (window.Tesseract) return window.Tesseract;
+  await new Promise((ok, no) => { const s = document.createElement('script'); s.src = OCR_SRC; s.onload = ok; s.onerror = () => no(new Error('Tesseract.js nicht ladbar')); document.head.appendChild(s); });
+  return window.Tesseract;
+}
+function lev(a, b) {
+  const m = Array.from({length: a.length + 1}, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return m[a.length][b.length];
+}
+/* Verwechslungen (1/l/I/|) und (0/O) werden auf beiden Seiten angeglichen; die Länge bleibt gleich */
+const ocrNorm = s => s.toLowerCase().replace(/[1|!l]/g, 'i').replace(/0/g, 'o');
+function matchGood(line) {
+  const lc = ocrNorm(line); let best = null;
+  for (const g of ocrCands()) {
+    const n = ocrNorm(g.name), tol = Math.floor(n.length * 0.2);
+    for (let s = 0; s <= Math.min(6, lc.length); s++) for (let L = n.length - 1; L <= n.length + 1; L++) {
+      if (L < 1 || s + L > lc.length) continue;
+      const d = lev(n, lc.substr(s, L));
+      if (d <= tol && (!best || d < best.d || (d === best.d && n.length > best.len))) best = {g, d, end: s + L, len: n.length, start: s};
+    }
+  }
+  return best;
+}
+function ocrNums(rest) {
+  const out = [];
+  for (const tok of rest.split(/\s+/)) {
+    const m = tok.match(/^[\dOolI|][\dOolI|.,]*/);
+    if (!m || !/\d/.test(m[0])) continue;
+    const n = parseNum(m[0].replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/[.,]+$/, ''));
+    if (n != null) out.push(n);
+  }
+  return out;
+}
+function ocrParse(text) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const m = matchGood(line);
+    if (!m) continue;
+    const nums = ocrNums(line.slice(m.end));
+    if (nums.length) rows.push({good: m.g.id, buy: nums[0], sell: nums.length > 1 ? nums[1] : nums[0], on: true, single: nums.length < 2, line: line.trim()});
+  }
+  return rows;
+}
+async function runOcr(blob) {
+  ui.ocrBusy = true; ui.ocr = null; render();
+  try {
+    const T = await loadTess();
+    let img = blob;
+    try { const bmp = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bmp.width * 2; c.height = bmp.height * 2; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); img = c; } catch (e) {}
+    const logger = m => { const el = document.getElementById('ocr-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+    const res = await Promise.race([T.recognize(img, 'deu', {logger}), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))]);
+    const rows = ocrParse(res.data.text);
+    ui.ocr = {station: ui.lastSt || state.stations[0]?.id, rows, swap: false, text: res.data.text};
+    ui.ocrBusy = false; render();
+    if (!rows.length) toast('Keine bekannten Waren erkannt.');
+  } catch (e) {
+    ui.ocrBusy = false; render();
+    toast('Texterkennung nicht möglich (' + (e && e.message || e) + '). Datei lokal im Browser öffnen.');
+  }
+}
+function ocrPanel() {
+  const zone = `<div class="card" id="ocr-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">📋 Screenshot mit Strg+V einfügen<br><span class="rank">Hier klicken, dann Strg+V. Das Bild wird per Texerkennung ausgelesen.</span></div>`.replace('Texerkennung', 'Texterkennung');
+  if (ui.ocrBusy) return zone + `<div class="card" id="ocr-status">Screenshot wird ausgelesen…</div>`;
+  const o = ui.ocr;
+  if (!o) return zone;
+  const num = v => v == null ? '' : String(v).replace('.', ',');
+  const body = o.rows.map((r, i) => `<tr><td><input type="checkbox" data-ocr="${i}|on"${r.on ? ' checked' : ''} style="min-height:auto;width:22px;height:22px"></td><td><select data-ocr="${i}|good">${opts(state.goods, r.good)}</select><br><span class="rank">${esc(r.line)}${r.single ? ' – nur ein Preis erkannt' : ''}</span></td><td><input inputmode="decimal" style="width:110px" data-ocr="${i}|buy" value="${num(r.buy)}"></td><td><input inputmode="decimal" style="width:110px" data-ocr="${i}|sell" value="${num(r.sell)}">${refWarn(r.good, r.buy) || refWarn(r.good, r.sell) ? ' <span title="weicht stark vom Wiki-Grundpreis ab">⚠️</span>' : ''}</td></tr>`).join('');
+  return zone + `<div class="card"><b>Erkannte Preise (${o.rows.length})</b><div class="row"><label>Station des Screenshots<select data-ocr-st>${opts(state.stations, o.station)}</select></label><label>Reihenfolge der Zahlen<select data-ocr-ord><option value="0"${o.swap ? '' : ' selected'}>Kauf, Verkauf</option><option value="1"${o.swap ? ' selected' : ''}>Verkauf, Kauf</option></select></label></div>${o.rows.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th></th><th>Ware</th><th>Kauf</th><th>Verkauf</th></tr></thead><tbody>${body}</tbody></table></div><div class="row"><button class="b" data-act="ocrApply">Preise übernehmen</button><button class="d" data-act="ocrCancel">Verwerfen</button></div>` : `<div class="hint">Keine bekannten Waren erkannt. Schneide den Screenshot enger zu oder prüfe die Warennamen.</div><div class="row"><button class="d" data-act="ocrCancel">Schließen</button></div>`}<details><summary class="rank">Erkannter Rohtext</summary><pre style="white-space:pre-wrap;font-size:.75rem">${esc(o.text)}</pre></details></div>`;
+}
+function ocrApply() {
+  const o = ui.ocr; let n = 0;
+  if (!o.station) return toast('Bitte zuerst eine Station anlegen.');
+  for (const r of o.rows) {
+    if (!r.on || (r.buy == null && r.sell == null)) continue;
+    state.prices[r.good + '|' + o.station] = {buy: r.buy, sell: r.sell, ts: Date.now()};
+    n++;
+  }
+  ui.lastSt = o.station; ui.ocr = null; save(); render(); toast(n + ' Preise aktualisiert');
+}
+function ocrEdit(t) {
+  const o = ui.ocr, d = t.dataset;
+  if (!o) return;
+  if (d.ocrSt !== undefined) { o.station = t.value; return; }
+  if (d.ocrOrd !== undefined) {
+    const sw = t.value === '1';
+    if (sw !== o.swap) { o.swap = sw; o.rows.forEach(r => { const x = r.buy; r.buy = r.sell; r.sell = x; }); render(); }
+    return;
+  }
+  const [i, f] = d.ocr.split('|'), r = o.rows[+i];
+  if (f === 'on') r.on = t.checked; else if (f === 'good') r.good = t.value; else r[f] = parseNum(t.value);
+}
+document.addEventListener('paste', e => {
+  if (ui.tab !== 'prices' && ui.tab !== 'inv') return;
+  const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
+  if (!it) {
+    if (ui.tab === 'inv' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { invLog('Strg+V ausgelöst, aber kein Bild in der Zwischenablage (Typen: ' + [...(e.clipboardData ? e.clipboardData.types : [])].join(', ') + ')'); toast('Kein Bild in der Zwischenablage gefunden.'); render(); }
+    return;
+  }
+  e.preventDefault(); (ui.tab === 'inv' ? runInvOcr : runOcr)(it.getAsFile());
+});
+
+/* ---- Inventar-Planer: maximaler Gewinn aus dem Bestand (lineare Optimierung + ganzzahlige Durchgänge) ---- */
+const ALIAS = {'Kohlenstoff-Chondrit': 'Kohlenstoff-Erz', 'Helium-3-Eis': 'Helium-3-Erz', 'Großes Schrottteil': 'Große Schrottteile'};
+function ocrCands() { return [...state.goods, ...Object.entries(ALIAS).map(([a, t]) => G(t) && {...G(t), name: a}).filter(Boolean)]; }
+ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
+ui.invOcr = null; ui.invBusy = false;
+const fmtT = s => s >= 3600 ? fmt(s / 3600) + ' Std' : s >= 60 ? fmt(s / 60) + ' Min' : fmt(s) + ' s';
+/* Verkaufspreis: Grundpreis (eigener Wert, sonst Wiki), Fallback Durchschnitt aus eingetragenen Preisen; Modus „Markt“ bevorzugt den besten eingetragenen Preis */
+function invPrice(g) {
+  state.base = state.base || {};
+  if (ui.inv.pb === 'market') {
+    const v = state.stations.map(s => (state.prices[g + '|' + s.id] || {}).sell).filter(p => p > 0);
+    if (v.length) return Math.max(...v);
+  }
+  if (state.base[g] > 0) return state.base[g];
+  if (REF[g]) return REF[g];
+  const all = Object.entries(state.prices).filter(([k, p]) => k.startsWith(g + '|') && p.sell > 0).map(([, p]) => p.sell);
+  return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
+}
+/* Simplex (Bland-Regel): max c·x mit A·x ≤ b, x ≥ 0, b ≥ 0 */
+function simplex(c, A, b) {
+  const m = A.length, n = c.length, W = n + m + 1;
+  const T = A.map((row, i) => { const r = new Float64Array(W); r.set(row); r[n + i] = 1; r[W - 1] = b[i]; return r; });
+  const z = new Float64Array(W); for (let j = 0; j < n; j++) z[j] = -c[j];
+  const basis = Array.from({length: m}, (_, i) => n + i);
+  for (let it = 0; it < 20000; it++) {
+    let p = -1; for (let j = 0; j < W - 1; j++) if (z[j] < -1e-9) { p = j; break; }
+    if (p < 0) break;
+    let q = -1, bestR = Infinity;
+    for (let i = 0; i < m; i++) if (T[i][p] > 1e-9) { const r = T[i][W - 1] / T[i][p]; if (r < bestR - 1e-12 || (Math.abs(r - bestR) <= 1e-12 && q >= 0 && basis[i] < basis[q])) { bestR = r; q = i; } }
+    if (q < 0) return null;
+    const pv = T[q][p]; for (let j = 0; j < W; j++) T[q][j] /= pv;
+    for (let i = 0; i < m; i++) if (i !== q && Math.abs(T[i][p]) > 1e-12) { const f = T[i][p]; for (let j = 0; j < W; j++) T[i][j] -= f * T[q][j]; }
+    const f = z[p]; for (let j = 0; j < W; j++) z[j] -= f * T[q][j];
+    basis[q] = p;
+  }
+  const x = new Float64Array(n); basis.forEach((bv, i) => { if (bv < n) x[bv] = T[i][W - 1]; });
+  return x;
+}
+function planInv() {
+  state.inv = state.inv || {}; state.base = state.base || {};
+  const inv = {}, cache = {};
+  for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
+  const pr = g => (g in cache ? cache[g] : (cache[g] = invPrice(g)));
+  const wh = ui.inv.wh, pool = new Set(state.recipes.filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
+  const avail = new Set(Object.keys(inv)), use = [];
+  for (let grew = true; grew;) { grew = false; for (const r of [...pool]) if (r.ing.every(i => avail.has(i.good))) { pool.delete(r); use.push(r); outsOf(r).forEach(o => { if (o.qty > 0) avail.add(o.good); }); grew = true; } }
+  const goods = [...avail], gi = Object.fromEntries(goods.map((g, i) => [g, i]));
+  const net = r => outsOf(r).reduce((s, o) => s + o.qty * (pr(o.good) || 0), 0) - r.ing.reduce((s, i) => s + i.qty * (pr(i.good) || 0), 0) - (r.fee || 0);
+  const xr = new Map();
+  if (use.length) {
+    const A = goods.map(() => new Float64Array(use.length));
+    use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
+    const x = simplex(use.map(net), A, goods.map(g => inv[g] || 0));
+    if (!x) return {error: true};
+    use.forEach((r, j) => xr.set(r, x[j]));
+  }
+  /* Reihenfolge: Erzeuger vor Verbrauchern */
+  const indeg = new Map(use.map(r => [r, 0])), next = new Map(use.map(r => [r, []]));
+  for (const a of use) for (const b of use) if (a !== b && outsOf(a).some(o => o.qty > 0 && b.ing.some(i => i.good === o.good))) { next.get(a).push(b); indeg.set(b, indeg.get(b) + 1); }
+  const order = [], queue = use.filter(r => !indeg.get(r));
+  while (queue.length) { const r = queue.shift(); order.push(r); for (const b of next.get(r)) { indeg.set(b, indeg.get(b) - 1); if (!indeg.get(b)) queue.push(b); } }
+  use.forEach(r => { if (!order.includes(r)) order.push(r); });
+  /* ganzzahlige Durchgänge anhand des tatsächlichen Bestands */
+  const stock = {...inv}, passes = new Map(), cons = {}, prod = {};
+  const maxK = r => Math.min(...r.ing.map(i => Math.floor((stock[i.good] || 0) / i.qty + 1e-9)));
+  const run = (r, k) => { r.ing.forEach(i => { stock[i.good] -= i.qty * k; cons[i.good] = (cons[i.good] || 0) + i.qty * k; }); outsOf(r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty * k; prod[o.good] = (prod[o.good] || 0) + o.qty * k; }); passes.set(r, (passes.get(r) || 0) + k); };
+  for (const r of order) { const k = Math.min(Math.floor((xr.get(r) || 0) + 1e-6), maxK(r)); if (k > 0) run(r, k); }
+  for (let n = 0; n < 3; n++) for (const r of order) if (net(r) > 1e-9) { const k = maxK(r); if (k > 0) run(r, k); }
+  const plan = order.filter(r => passes.get(r)).map(r => ({r, k: passes.get(r)}));
+  const fees = plan.reduce((s, p) => s + p.k * (p.r.fee || 0), 0);
+  const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => ({g, q, p: pr(g), rev: pr(g) == null ? null : q * pr(g)})).sort((a, b) => (b.rev || 0) - (a.rev || 0));
+  const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
+  return {inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + q * (pr(g) || 0), 0), total: sells.reduce((s, x) => s + (x.rev || 0), 0) - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+}
+/* Inventar-Screenshot auslesen */
+async function ocrText(blob) {
+  const T = await loadTess();
+  let img = blob;
+  try { const bmp = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bmp.width * 2; c.height = bmp.height * 2; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); img = c; } catch (e) {}
+  const logger = m => { const el = document.getElementById('inv-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+  const res = await Promise.race([T.recognize(img, 'deu', {logger}), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))]);
+  return res.data.text;
+}
+function invParse(text) {
+  const acc = {};
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const m = matchGood(line);
+    if (!m) continue;
+    let nums = ocrNums(line.slice(m.end));
+    if (!nums.length) nums = ocrNums(line.slice(0, m.start));
+    const q = nums.length ? Math.round(nums[0]) : 0;
+    if (q > 0) acc[m.g.id] = (acc[m.g.id] || 0) + q;
+  }
+  return Object.entries(acc).map(([good, qty]) => ({good, qty, on: true}));
+}
+/* ---- Raster-Inventar: Vorverarbeitung, Wort-Boxen, Zuordnung Name ↔ Menge darüber ---- */
+ui.invLog = []; ui.invRaw = ''; ui.invWords = ''; ui.invNote = {}; ui.invMsg = '';
+const invLog = m => { ui.invLog.push(new Date().toLocaleTimeString('de-DE') + '  ' + m); };
+/* Skalieren (2–3×), Graustufen, invertieren, Kontrast erhöhen */
+async function prepImage(blob) {
+  const bmp = await createImageBitmap(blob), f = Math.max(1, Math.min(3, 5000 / Math.max(bmp.width, bmp.height)));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+  const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  const im = ctx.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const g = 255 - (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, (g - 128) * 2.2 + 128)); }
+  ctx.putImageData(im, 0, 0);
+  return {c, f, w: bmp.width, h: bmp.height};
+}
+function ocrWords(d) {
+  if (d.words && d.words.length) return d.words;
+  const out = []; (d.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(w => out.push(w)))));
+  return out;
+}
+const wnorm = s => s.toLowerCase().replace(/[\u0131\u00ed\u00ec\u00ee\u00ef]/g, 'i').replace(/[^a-zäöüß0-9]/g, '').replace(/[1l]/g, 'i').replace(/0/g, 'o');
+function numOf(t) {
+  t = t.replace(/^[^\dOolI|]+|[^\dOolI|]+$/g, '');
+  if (!t || !/\d/.test(t.replace(/[OolI|.,]/g, ''))) return null;
+  const s = t.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1');
+  if (!/^[\d.,]+$/.test(s)) return null;
+  const q = parseInt(s.replace(/[.,]/g, ''), 10);
+  return q > 0 ? q : null;
+}
+function gridParse(words) {
+  const W = words.filter(w => w && w.text && w.text.trim() && w.bbox).map(w => { const b = w.bbox; return {t: w.text.trim(), conf: w.confidence || 0, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, h: b.y1 - b.y0}; });
+  ui.invWords = W.slice(0, 200).map(w => w.t + ' · ' + Math.round(w.conf) + ' · ' + Math.round(w.cx) + ',' + Math.round(w.cy)).join('\n');
+  if (!W.length) return [];
+  const hs = W.map(w => w.h).sort((a, b) => a - b), mh = hs[Math.floor(hs.length / 2)] || 20, rows = [];
+  [...W].sort((a, b) => a.cy - b.cy).forEach(w => { const r = rows.find(r => Math.abs(r.cy - w.cy) < mh * 0.6); if (r) { r.w.push(w); r.cy = r.w.reduce((s, x) => s + x.cy, 0) / r.w.length; } else rows.push({cy: w.cy, w: [w]}); });
+  rows.forEach(r => r.w.sort((a, b) => a.x0 - b.x0));
+  const cands = ocrCands().map(g => ({g, n: wnorm(g.name)})).filter(c => c.n.length >= 3), found = [];
+  for (const r of rows) for (let i = 0; i < r.w.length; i++) {
+    let txt = '';
+    for (let j = i; j < Math.min(r.w.length, i + 4); j++) {
+      if (j > i && r.w[j].x0 - r.w[j - 1].x1 > mh) break;
+      txt += r.w[j].t;
+      const n = wnorm(txt);
+      if (n.length < 3) continue;
+      for (const c of cands) {
+        if (Math.abs(c.n.length - n.length) > 2) continue;
+        const d = lev(c.n, n);
+        if (d <= Math.floor(c.n.length * 0.25)) found.push({g: c.g, d, len: c.n.length, ws: r.w.slice(i, j + 1)});
+      }
+    }
+  }
+  found.sort((a, b) => b.len - a.len || a.d - b.d || b.ws.length - a.ws.length);
+  const used = new Set(), names = [];
+  for (const m of found) {
+    if (m.ws.some(w => used.has(w))) continue;
+    m.ws.forEach(w => used.add(w));
+    m.raw = m.ws.map(w => w.t).join(' '); m.x0 = Math.min(...m.ws.map(w => w.x0)); m.x1 = Math.max(...m.ws.map(w => w.x1)); m.y0 = Math.min(...m.ws.map(w => w.y0)); m.y1 = Math.max(...m.ws.map(w => w.y1));
+    m.cx = (m.x0 + m.x1) / 2; m.cy = (m.y0 + m.y1) / 2; names.push(m);
+  }
+  const nums = W.filter(w => !used.has(w)).map(w => ({w, q: numOf(w.t)})).filter(x => x.q);
+  const dxs = [];
+  for (const a of names) { let bd = Infinity; for (const b of names) if (b !== a && Math.abs(b.cy - a.cy) < mh && b.cx > a.cx) bd = Math.min(bd, b.cx - a.cx); if (bd < Infinity) dxs.push(bd); }
+  dxs.sort((a, b) => a - b);
+  const pitch = dxs.length ? dxs[Math.floor(dxs.length / 2)] : (names.length ? 1.5 * Math.max(...names.map(n => n.x1 - n.x0)) : 100);
+  const pairs = [];
+  for (const m of names) for (const n of nums) {
+    const dy = m.y0 - n.w.y1, dx = Math.abs(n.w.cx - m.cx);
+    if (n.w.cy < m.cy && dy > -mh * 0.5 && dy < pitch * 1.4 && dx < pitch * 0.65) pairs.push({m, n, s: dy / pitch + 0.8 * dx / pitch});
+  }
+  pairs.sort((a, b) => a.s - b.s);
+  const um = new Set(), un = new Set();
+  for (const p of pairs) if (!um.has(p.m) && !un.has(p.n)) { um.add(p.m); un.add(p.n); p.m.q = p.n.q; p.m.nraw = p.n.w.t; }
+  invLog(W.length + ' Wörter, ' + rows.length + ' Zeilen, ' + names.length + ' Namen, ' + nums.length + ' Zahlen, Kachelabstand ≈ ' + Math.round(pitch) + ' px');
+  const acc = {};
+  for (const m of names) {
+    const e = acc[m.g.id] || (acc[m.g.id] = {good: m.g.id, qty: 0, on: true, note: ''});
+    if (m.q) e.qty += m.q; else { e.qty += 1; e.note = 'Menge nicht erkannt (1 angenommen)'; }
+    invLog('✔ ' + m.g.name + ' ← „' + m.raw + '“, Menge ' + (m.q ? m.q + ' („' + m.nraw + '“)' : 'nicht gefunden'));
+  }
+  return Object.values(acc);
+}
+/* ---- Kachel-Inventar: Namen und Mengen ausschneiden, vergr\u00f6\u00dfern und einzeln lesen ---- */
+function gGray(d, n) { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; return g; }
+/* Zeilenb\u00e4nder: Bereiche, in denen helle Pixel liegen (Icons = hohe B\u00e4nder, Namen = flache B\u00e4nder darunter) */
+function gBands(g, W, H, T) {
+  const out = []; let s = -1;
+  for (let y = 0; y <= H; y++) {
+    let c = 0; if (y < H) for (let x = 0; x < W; x++) if (g[y * W + x] > T) c++;
+    if (c > 2 && s < 0) s = y;
+    else if (c <= 2 && s >= 0) { if (out.length && s - 1 - out[out.length - 1][1] <= 2 && false) {} out.push([s, y - 1]); s = -1; }
+  }
+  const m = []; for (const b of out) { if (m.length && b[0] - m[m.length - 1][1] <= 3) m[m.length - 1][1] = b[1]; else m.push([...b]); }
+  return m;
+}
+function gColRuns(g, W, y0, y1, T, gap) {
+  const runs = []; let s = -1, p = -1;
+  for (let x = 0; x < W; x++) {
+    let on = false; for (let y = y0; y <= y1 && !on; y++) if (g[y * W + x] > T) on = true;
+    if (!on) continue;
+    if (s < 0) { s = p = x; } else if (x - p > gap) { runs.push([s, p]); s = p = x; } else p = x;
+  }
+  if (s >= 0) runs.push([s, p]);
+  return runs.filter(r => r[1] - r[0] >= 5);
+}
+/* Ausschnitt: Kontrast strecken, invertieren (dunkle Schrift auf hell), bilinear vergr\u00f6\u00dfern, Rand; bin = schwarz/wei\u00df */
+function gCrop(g, W, H, x0, y0, x1, y1, s, bin) {
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, v = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = g[(y0 + y) * W + x0 + x];
+  const so = Float32Array.from(v).sort(), lo = so[Math.floor(so.length * 0.02)], hi = so[Math.min(so.length - 1, Math.floor(so.length * 0.995))], rg = Math.max(1, hi - lo);
+  const pad = Math.round(s * 3), ow = w * s + 2 * pad, oh = h * s + 2 * pad, out = new Uint8ClampedArray(ow * oh).fill(255);
+  const at = (x, y) => Math.min(1, Math.max(0, (v[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))] - lo) / rg));
+  const cw = t => { t = Math.abs(t); return t < 1 ? 1.5 * t * t * t - 2.5 * t * t + 1 : t < 2 ? -0.5 * t * t * t + 2.5 * t * t - 4 * t + 2 : 0; };
+  for (let Y = 0; Y < h * s; Y++) for (let X = 0; X < w * s; X++) {
+    const fx = (X + 0.5) / s - 0.5, fy = (Y + 0.5) / s - 0.5, ix = Math.floor(fx), iy = Math.floor(fy);
+    let n = 0;
+    for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) n += at(ix + i, iy + j) * cw(fx - (ix + i)) * cw(fy - (iy + j));
+    n = Math.min(1, Math.max(0, n));
+    let val = 255 - n * 255; if (bin) val = val >= 140 ? 255 : 0;
+    out[(Y + pad) * ow + X + pad] = val;
+  }
+  return {data: out, w: ow, h: oh};
+}
+/* Name \u2192 Ware (auch abgeschnittene Namen wie \u201eKohlenstoff-Chond\u201c) */
+function gMatch(txt) {
+  const n = wnorm(txt || ''); if (n.length < 3) return null;
+  let best = null;
+  for (const c of ocrCands()) {
+    const cn = wnorm(c.name); if (cn.length < 3) continue;
+    let d = Math.abs(cn.length - n.length) <= 3 ? lev(cn, n) : 99;
+    if (n.length >= 7 && n.length < cn.length) d = Math.min(d, lev(cn.slice(0, n.length), n) + 1);
+    if (d <= Math.floor(Math.max(cn.length, n.length) * 0.25) && (!best || d < best.d || (d === best.d && cn.length > best.len))) best = {g: c, d, len: cn.length};
+  }
+  return best;
+}
+/* ocr(img, art) liest einen Ausschnitt: art 'name' oder 'zahl'. Gibt Zeilen mit Name, Menge und Roh-Lesungen zur\u00fcck. */
+async function gridCropParse(rgba, W, H, ocr, log) {
+  const g = gGray(rgba, W * H), srt = Float32Array.from(g.filter((_, i) => i % 7 === 0)).sort(), p99 = srt[Math.floor(srt.length * 0.99)] || 200;
+  const T = Math.max(55, Math.min(110, p99 * 0.38)), bands = gBands(g, W, H, T);
+  const maxH = Math.max(0, ...bands.map(b => b[1] - b[0] + 1));
+  const tall = bands.filter(b => b[1] - b[0] + 1 >= maxH * 0.5), tiles = [];
+  for (const nb of bands) {
+    const h = nb[1] - nb[0] + 1;
+    if (h < 4 || h > maxH * 0.3) continue;
+    const up = tall.filter(t => t[1] < nb[0]).pop();
+    if (!up || nb[0] - up[1] > (up[1] - up[0] + 1) * 0.6) continue;
+    for (const r of gColRuns(g, W, nb[0] - 1, nb[1] + 1, T, Math.round(1.25 * h) + 1)) tiles.push({x0: r[0], x1: r[1], y0: nb[0], y1: nb[1], h});
+  }
+  log(bands.length + ' B\u00e4nder, ' + tiles.length + ' Kacheln gefunden (Schwelle ' + Math.round(T) + ')');
+  const rows = [];
+  for (const t of tiles) {
+    const sc = Math.max(4, Math.min(10, Math.round(48 / t.h)));
+    const reads = [];
+    for (const bin of [false, true]) reads.push(await ocr(gCrop(g, W, H, t.x0 - 3, t.y0 - 2, t.x1 + 3, t.y1 + 3, sc, bin), 'name'));
+    let m = null, raw = '';
+    reads.forEach(r => { const x = gMatch(r); if (x && (!m || x.d < m.d)) { m = x; raw = r; } });
+    if (!m) { log('? Kachel bei x=' + t.x0 + ': Name nicht erkannt (\u201e' + reads.join('\u201c / \u201e') + '\u201c)'); continue; }
+    const cx = (t.x0 + t.x1) / 2, votes = {}, tried = [];
+    for (const [da, db] of [[0, 0], [-1, 0], [0, -1]]) for (const s2b of [6, 8, 10, 12]) {
+      const s2 = Math.max(2, Math.round(s2b * 7 / t.h));
+      const txt = (await ocr(gCrop(g, W, H, Math.round(cx - 1.2 * t.h), Math.round(t.y0 - 2.9 * t.h) + da, Math.round(cx + 4.6 * t.h), Math.round(t.y0 - 1.75 * t.h) + db, s2, false), 'zahl')).replace(/[^\d.]/g, '').replace(/^\.+|\.+$/g, '');
+      tried.push(txt);
+      if (/^\d{1,3}(\.\d{3})*$/.test(txt)) { const q = parseInt(txt.replace(/\./g, ''), 10); if (q > 0) votes[q] = (votes[q] || 0) + 1; }
+    }
+    const top = Object.entries(votes).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0];
+    log('\u2714 ' + m.g.name + ' \u2190 \u201e' + raw + '\u201c, Menge ' + (top ? top[0] + ' (' + top[1] + '/' + tried.length + ' Lesungen: ' + tried.join(' | ') + ')' : 'nicht lesbar (' + tried.join(' | ') + ')'));
+    rows.push({good: m.g.id, qty: top ? +top[0] : 0, tries: tried, note: top && top[1] >= 4 ? '' : 'Menge unsicher, bitte pr\u00fcfen'});
+  }
+  return rows;
+}
+
+async function runInvOcr(blob) {
+  ui.invLog = []; ui.invRaw = ''; ui.invWords = ''; ui.invBusy = true; ui.invOcr = null;
+  invLog('Strg+V erkannt: Bild ' + (blob.type || '?') + ', ' + Math.round(blob.size / 1024) + ' KB');
+  render();
+  try {
+    const {c, f, w, h} = await prepImage(blob);
+    invLog('Vorverarbeitung: ' + w + '×' + h + ' px → ' + c.width + '×' + c.height + ' px (Faktor ' + fmt(f) + ', Graustufen, invertiert, Kontrast)');
+    const T = await loadTess();
+    invLog('Tesseract.js geladen');
+    const logger = m => { const el = document.getElementById('inv-status'); if (el) el.textContent = 'Screenshot wird ausgelesen…' + (m.status === 'recognizing text' ? ' ' + Math.round(m.progress * 100) + ' %' : ''); };
+    const worker = await T.createWorker('deu', 1, {logger});
+    let rows = [], text = '';
+    try {
+      const PSM = T.PSM || {};
+      /* 1. Versuch: jede Kachel einzeln ausschneiden (Name unter dem Icon, Menge im Icon) */
+      try {
+        const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+        const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(bmp, 0, 0);
+        const id = cx.getImageData(0, 0, cv.width, cv.height); let cur = '';
+        const ocrCrop = async (img, art) => {
+          if (cur !== art) { await worker.setParameters({tessedit_pageseg_mode: PSM.SINGLE_LINE ?? '7', tessedit_char_whitelist: art === 'zahl' ? '0123456789.' : ''}); cur = art; }
+          const c2 = document.createElement('canvas'); c2.width = img.w; c2.height = img.h;
+          const x2 = c2.getContext('2d'), im2 = x2.createImageData(img.w, img.h);
+          for (let i = 0; i < img.w * img.h; i++) { im2.data[4 * i] = im2.data[4 * i + 1] = im2.data[4 * i + 2] = img.data[i]; im2.data[4 * i + 3] = 255; }
+          x2.putImageData(im2, 0, 0);
+          return (await worker.recognize(c2)).data.text.trim();
+        };
+        rows = (await gridCropParse(id.data, cv.width, cv.height, ocrCrop, invLog)).map(r => ({good: r.good, qty: r.qty, on: true, note: r.qty ? r.note : 'Menge nicht lesbar'}));
+        text = '(Kachel-Erkennung, Einzelausschnitte)\n';
+        invLog('Kachel-Erkennung: ' + rows.length + ' Items');
+      } catch (e) { invLog('Kachel-Erkennung fehlgeschlagen: ' + (e && e.message || e)); rows = []; }
+      await worker.setParameters({tessedit_char_whitelist: ''});
+      for (const [name, mode] of rows.length ? [] : [['SPARSE_TEXT', PSM.SPARSE_TEXT ?? '11'], ['AUTO', PSM.AUTO ?? '3']]) {
+        await worker.setParameters({tessedit_pageseg_mode: mode, preserve_interword_spaces: '1'});
+        const t0 = Date.now();
+        const d = (await Promise.race([worker.recognize(c), new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), 120000))])).data, ws = ocrWords(d);
+        invLog('Modus ' + name + ': ' + ws.length + ' Wörter in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+        text += '--- ' + name + ' ---\n' + d.text + '\n';
+        rows = gridParse(ws);
+        if (!rows.length) { rows = invParse(d.text); if (rows.length) invLog('Zeilenbasierte Erkennung: ' + rows.length + ' Items'); }
+        if (rows.length) break;
+        invLog('Keine Items in Modus ' + name);
+      }
+    } finally { await worker.terminate(); }
+    ui.invRaw = text; ui.invBusy = false;
+    const ok = rows.filter(r => r.qty > 0), bad = rows.filter(r => !(r.qty > 0));
+    if (ok.length) {
+      state.inv = {}; ui.invNote = {};
+      ok.forEach(r => { state.inv[r.good] = (state.inv[r.good] || 0) + r.qty; if (r.note) ui.invNote[r.good] = r.note; });
+      ui.invMsg = bad.length ? 'Menge nicht lesbar bei: ' + bad.map(r => G(r.good)?.name || r.good).join(', ') + ' \u2013 bitte unten eintragen.' : '';
+      save(); render();
+      toast(ok.length + ' Positionen erkannt und berechnet' + (bad.length ? ' \u2013 ' + bad.length + ' ohne lesbare Menge' : ''));
+    } else { ui.invMsg = 'Keine Items automatisch erkannt \u2013 bitte unten manuell eintragen.'; render(); toast(ui.invMsg); }
+  } catch (e) {
+    invLog('FEHLER: ' + (e && e.message || e));
+    ui.invBusy = false; render();
+    toast('Texterkennung nicht möglich (' + (e && e.message || e) + '). Datei lokal im Browser öffnen.');
+  }
+}
+function invAdd() {
+  const g = document.getElementById('inv-add-good').value, q = Math.round(parseNum(document.getElementById('inv-add-qty').value) || 0);
+  if (!g || q <= 0) return toast('Bitte Ware und Menge angeben.');
+  state.inv[g] = (state.inv[g] || 0) + q; save(); render();
+}
+function invEdit(t) {
+  const d = t.dataset;
+  if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
+  else if (d.base !== undefined) { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
+  else if (d.invset !== undefined) ui.inv[d.invset] = t.value;
+  else if (d.invwh !== undefined) ui.inv.wh[d.invwh] = t.checked;
+  save(); render();
+}
+const invPriceIn = (g, p) => `<input inputmode="decimal" style="width:110px" data-base="${esc(g)}" value="${state.base[g] ? String(state.base[g]).replace('.', ',') : ''}" placeholder="${p == null ? '\u2013' : fmt(p)}">`;
+const FAC = [['Fabrik', '\ud83c\udfed Fabrik'], ['Raffinerie', '\ud83d\udd25 Raffinerie'], ['Schmelze an Bord', '\ud83d\ude80 Schmelze an Bord'], ['Labor', '\ud83d\udd2c Labor']];
+const cnt = x => x > 1e-9 ? fmt(x) : '<span class="u">\u2013</span>';
+function renderInv() {
+  if (ui.tab !== 'inv') return '';
+  state.inv = state.inv || {}; state.base = state.base || {};
+  const gs = [...state.goods].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">\ud83d\udccb Inventar-Screenshot hier mit Strg + V einf\u00fcgen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und sofort berechnet. Die Texterkennung braucht Internet und l\u00e4uft nur in der lokal ge\u00f6ffneten Datei.</span></div>`;
+  if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen\u2026</div>`;
+  if (ui.invMsg) h += `<div class="hint">${esc(ui.invMsg)}</div>`;
+  h += `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-invset="pb"><option value="base"${ui.inv.pb === 'base' ? ' selected' : ''}>Grundpreise (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Marktpreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">Grundpreise: Wiki-Werte (Markt tau Ceti), \u00fcberschreibbar in den Preisfeldern. Ohne Wert gilt der Durchschnitt deiner eingetragenen Preise. Verkauft wird zum Preis ohne Mengenabschlag.</div></div>`;
+  const ids = Object.keys(state.inv).filter(g => G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
+  h += `<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`);
+  h += `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>`;
+  return h + `<div id="inv-results">${invResults()}</div>`;
+}
+/* Ergebnis: wird bei jeder \u00c4nderung des Bestands sofort neu berechnet */
+function invResults() {
+  if (!Object.keys(state.inv).some(g => state.inv[g] > 0 && G(g))) return '';
+  const P = planInv();
+  if (P.error) return `<div class="hint">Die Berechnung war nicht m\u00f6glich (zyklische Rezepte?). Bitte Anlagen oder Stufe einschr\u00e4nken.</div>`;
+  const nm = g => esc(G(g)?.name || g), tot = Object.values(P.secs).reduce((a, b) => a + b, 0);
+  let h = `<h2>Ergebnis</h2><div class="card" style="border:2px solid var(--ac)"><b>Gesamtbilanz</b><div class="row" style="gap:28px;margin-top:8px"><div>Alles direkt verkaufen<br><b>${money(P.base)}</b></div><div>Optimale Verarbeitung<br><b>${money(P.total)}</b></div><div>Mehrgewinn<br>${gain(P.total - P.base, ' Cr')}</div><div>Geb\u00fchren<br>${money(P.fees)}</div><div>Zeit (nacheinander)<br>${fmtT(tot)}</div></div>${P.missing.length ? `<div class="sub"><span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span></div>` : ''}</div>`;
+  /* Produktionsplan, getrennt nach Anlage (Schrittnummern gelten \u00fcber alle Anlagen) */
+  const steps = P.plan.map((p, i) => ({...p, n: i + 1})), order = [...FAC.map(f => f[0]), ...new Set(steps.map(p => p.r.where).filter(w => !FAC.some(f => f[0] === w)))];
+  h += `<h2>Produktionsplan</h2>`;
+  if (!steps.length) h += `<div class="card"><div class="sub">Mit diesen Preisen lohnt sich keine Verarbeitung: alles direkt verkaufen.</div></div>`;
+  else h += `<div class="cards">` + order.map(w => {
+    const ps = steps.filter(p => p.r.where === w);
+    if (!ps.length) return '';
+    const t = ps.reduce((s, p) => s + p.k * p.r.secs, 0), f = ps.reduce((s, p) => s + p.k * (p.r.fee || 0), 0), n = ps.reduce((s, p) => s + p.k, 0), lab = (FAC.find(x => x[0] === w) || [0, esc(w)])[1];
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${lab}</b><span class="rank">${fmtT(t)} \u00b7 Geb\u00fchr ${money(f)} \u00b7 ${fmt(n)} Durchg.</span></div>` + ps.map(p => `<div style="padding:6px 0;border-top:1px solid var(--bd);font-size:.9rem"><div style="display:flex;justify-content:space-between;gap:8px"><span><span class="rank">#${p.n}</span> <b>${fmt(p.k)}\u00d7 ${esc(recName(p.r))}</b></span><span class="rank">${fmtT(p.k * p.r.secs)}${p.r.fee ? ' \u00b7 ' + money(p.k * p.r.fee) : ''}</span></div><div class="rank">\u2190 ${p.r.ing.map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div><div class="rank">\u2192 ${outsOf(p.r).map(x => fmt(x.qty * p.k) + '\u00d7 ' + nm(x.good)).join(', ')}</div></div>`).join('') + `</div>`;
+  }).join('') + `</div>`;
+  /* Material-Bilanz */
+  const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
+  h += `<h2>Material-Bilanz</h2><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  /* Verkaufsliste */
+  h += `<div class="card" style="margin-top:12px"><b>Verkaufsliste</b><div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Grundpreis (Cr)</th><th>Erl\u00f6s</th></tr></thead><tbody>${P.sells.map(x => `<tr><td>${nm(x.g)}${P.inv[x.g] ? '' : ' <span class="rank">(hergestellt)</span>'}</td><td>${fmt(x.q)}</td><td>${invPriceIn(x.g, x.p)}</td><td>${x.rev == null ? '<span class="u">kein Preis</span>' : money(x.rev)}</td></tr>`).join('')}</tbody></table></div><div class="sub">Summe ${money(P.sells.reduce((s, x) => s + (x.rev || 0), 0))} abz\u00fcglich Geb\u00fchren ${money(P.fees)} = <b>${money(P.total)}</b></div></div>`;
+  return h;
+}
+
+/* Echtzeit: Ergebnis w\u00e4hrend des Tippens im Bestand neu berechnen (ohne den Fokus zu verlieren) */
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (!d || (d.inv === undefined && d.base === undefined) || t.closest('#inv-results')) return;
+  if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
+  else { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
+  save(); const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults();
+});
+
+/* ---- Stufe (I/II) und Standort-Filter ---- */
+/* Stufe = römische Ziffer „II“ im Namen des Ergebnisses, sonst Stufe I; pro Rezept überschreibbar (Preise → Verwalten) */
+function tierOf(r) { return r.tier || (outsOf(r).some(o => / II$/.test(G(o.good)?.name || o.good)) ? 2 : 1); }
+function recOk(r) { return (!ui.tier || tierOf(r) === +ui.tier) && (!ui.loc || (ui.loc === '-' ? !r.sys : r.sys === ui.loc)); }
+ui.tier = (() => { try { return localStorage.getItem('sg_tier') || ''; } catch (e) { return ''; } })();
+ui.loc = '';
+function tierBar() {
+  const locs = [...new Set(state.recipes.map(r => r.sys).filter(Boolean))];
+  return `<label>Stufe<select data-tier><option value="">Alle</option><option value="1"${ui.tier === '1' ? ' selected' : ''}>Stufe I</option><option value="2"${ui.tier === '2' ? ' selected' : ''}>Stufe II</option></select></label><label>Standort<select data-loc><option value="">Alle</option><option value="-"${ui.loc === '-' ? ' selected' : ''}>ohne Beschränkung</option>${locs.map(l => `<option${ui.loc === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+}
+
+/* ---- Cr/s-Rechner: Gewinn pro Sekunde je Rezept (Zutaten zum Marktpreis, keine Kettenauflösung) ---- */
+ui.crs = {mode: 'buy', st: '*', where: '', q: '', full: false};
+ui.sort.crs = {k: 'crs', d: -1};
+const recName = r => r.label || G(r.out)?.name || '?';
+function crsRows() {
+  const c = ui.crs, own = c.mode === 'own', q = c.q.toLowerCase();
+  return state.recipes.filter(recOk).map(r => {
+    const os = outsOf(r), miss = [];
+    let rev = 0, cost = r.fee || 0;
+    for (const o of os) { const p = best(o.good, c.st, 'sell'); if (p == null) miss.push(G(o.good)?.name || o.good); else rev += o.qty * p; }
+    if (!own) for (const i of r.ing) { const p = best(i.good, c.st, 'buy'); if (p == null) miss.push(G(i.good)?.name || i.good); else cost += i.qty * p; }
+    const ok = !miss.length && os.some(o => o.qty > 0), net = ok ? rev - cost : null;
+    return {r, os, miss, rev: ok ? rev : null, cost: ok ? cost : null, net, crs: ok && r.secs > 0 ? net / r.secs : null};
+  }).filter(x => (!c.where || (x.r.where || '').includes(c.where)) && (!q || recName(x.r).toLowerCase().includes(q) || x.os.some(o => (G(o.good)?.name || '').toLowerCase().includes(q))) && (!c.full || !x.miss.length));
+}
+function renderCrs() {
+  const c = ui.crs;
+  if (c.st !== '*' && !S(c.st)) c.st = '*';
+  const rows = crsRows(), cell = v => v == null ? '<span class="u">–</span>' : money(v);
+  const cols = [
+    {k:'n', l:'Produkt', v:x => recName(x.r), f:x => `<button class="lnk" data-act="crsSel" data-id="${esc(x.r.id)}">${esc(recName(x.r))}</button>` + `<br><span class="rank">${x.os.map(o => fmt(o.qty) + '× ' + esc(G(o.good)?.name || o.good)).join(', ')} · ${esc(x.r.where || '')}${x.r.sys ? ' · nur ' + esc(x.r.sys) : ''}${x.r.fee ? ' · Gebühr ' + money(x.r.fee) : ''}</span>` + (x.miss.length ? `<br><span class="u">Preise fehlen: ${esc([...new Set(x.miss)].join(', '))}</span>` : '')},
+    {k:'secs', l:'Dauer', v:x => x.r.secs, f:x => fmt(x.r.secs) + ' s'},
+    {k:'tier', l:'Stufe', v:x => tierOf(x.r), f:x => 'I'.repeat(tierOf(x.r))},
+    {k:'rev', l:'Erlös/Durchgang', v:x => x.rev, f:x => cell(x.rev)},
+    {k:'cost', l:'Kosten/Durchgang', v:x => x.cost, f:x => cell(x.cost)},
+    {k:'net', l:'Reingewinn', v:x => x.net, f:x => gain(x.net, ' Cr', '–')},
+    {k:'crs', l:'Cr/s', v:x => x.crs, f:x => x.crs == null ? `<span class="u">${x.miss.length ? 'Preise fehlen' : 'keine Dauer'}</span>` : gain(x.crs, ' Cr/s') + `<br><span class="rank">${fmt(x.crs * 60)} Cr/Min · ${fmt(x.crs * 3600)} Cr/Std</span>`}
+  ];
+  const wh = [['', 'Alle'], ['Fabrik', 'Fabrik'], ['Raffinerie', 'Raffinerie'], ['Schmelze an Bord', 'Schmelze an Bord'], ['Labor', 'Labor']];
+  return `<div class="card"><div class="row">
+    ${tierBar()}<label>Modus<select data-crs="mode"><option value="buy"${c.mode === 'buy' ? ' selected' : ''}>Zukauf-Produktion</option><option value="own"${c.mode === 'own' ? ' selected' : ''}>Eigenproduktion (Zutaten 0 Cr)</option></select></label>
+    <label>Preisbasis<select data-crs="st"><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, c.st)}</select></label>
+    <label>Ort<select data-crs="where">${wh.map(([v, l]) => `<option value="${v}"${c.where === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Suche<input data-crs="q" value="${esc(c.q)}" placeholder="Produkt…"></label>
+    <label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-crs="full"${c.full ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">Nur vollständig bepreiste</label></div>
+    <div class="sub">Cr/s = (Erlös − Zutaten − Gebühr) ÷ Dauer je Durchgang. „Beste Preise“ nimmt den günstigsten Einkauf und den höchsten Verkauf über alle Stationen. Zwischenprodukte werden zum Marktpreis angesetzt, nicht weiter aufgelöst.</div></div>` + crsDetail(rows.find(x => x.r.id === ui.crsSel)) + (rows.length ? tbl(cols, rows, 'crs') : `<div class="hint">Keine Treffer. Prüfe die Filter oder trage Preise ein (Tab „Preise“).</div>`);
+}
+/* ---- Produktionsverlauf zum angeklickten Rezept ---- */
+ui.crsSel = null;
+function chainNode(g, q, seen, depth) {
+  const c = ui.crs, name = esc(G(g)?.name || g), r = pickRecipe(g, seen), mp = best(g, c.st, 'buy');
+  const pad = `style="margin-left:${depth * 18}px;padding:4px 0 4px 8px;border-left:2px solid var(--bd)"`;
+  if (!r) {
+    const p = c.mode === 'own' ? 0 : mp;
+    return `<div ${pad}>${fmt(q)}× ${name} <span class="rank">${c.mode === 'own' ? 'selbst abgebaut' : 'Rohstoff'}</span> ${p == null ? '<span class="u">Preis fehlt</span>' : '<span class="rank">' + money(q * p) + '</span>'}</div>`;
+  }
+  const passes = q / outPerPass(r);
+  return `<div ${pad}><b>${fmt(q)}× ${name}</b> <span class="rank">← ${fmt(passes)} Durchg. ${esc(recName(r))} (${esc(r.where || '')}, ${fmt(passes * r.secs)} s${r.fee ? ', Gebühr ' + money(passes * r.fee) : ''})${mp == null ? '' : ' · Marktpreis ' + money(q * mp)}</span></div>` + r.ing.map(i => chainNode(i.good, passes * i.qty, [...seen, g], depth + 1)).join('');
+}
+function crsDetail(x) {
+  if (!x) return '';
+  const r = x.r, c = ui.crs, os = outsOf(r), outs = os.map(o => o.good), acc = newAcc();
+  r.ing.forEach(i => expand(i.good, i.qty, outs, acc));
+  let raw = 0; const miss = [];
+  for (const [g, q] of Object.entries(acc.raw)) { const p = c.mode === 'own' ? 0 : best(g, c.st, 'buy'); if (p == null) miss.push(G(g)?.name || g); else raw += q * p; }
+  const fee = (r.fee || 0) + acc.fee, secs = r.secs + acc.secs, ok = x.rev != null && !miss.length;
+  const net = ok ? x.rev - raw - fee : null, per = ok && secs > 0 ? net / secs : null;
+  const rawList = Object.entries(acc.raw).map(([g, q]) => `${fmt(q)}× ${esc(G(g)?.name || g)}`).join(', ');
+  return `<div class="card" id="crs-detail" style="border:2px solid var(--ac);scroll-margin-top:70px"><div class="row"><b>Produktionsverlauf: ${esc(recName(r))}</b><button class="d" data-act="crsSel" data-id="${esc(r.id)}" style="margin-left:auto">Schließen</button></div><div class="sub">Je Durchgang des gewählten Rezepts. Zwischenprodukte werden bis zu den Rohstoffen aufgelöst (Durchgänge anteilig, real aufrunden). Zeiten laufen nacheinander auf einer Anlage.</div><div style="padding:4px 0"><b>${os.map(o => fmt(o.qty) + '× ' + esc(G(o.good)?.name || o.good)).join(', ')}</b> <span class="rank">← 1 Durchg. ${esc(r.where || '')}, ${fmt(r.secs)} s${r.fee ? ', Gebühr ' + money(r.fee) : ''}</span></div>${r.ing.map(i => chainNode(i.good, i.qty, outs, 1)).join('')}<div class="sub" style="margin-top:10px">Rohstoffe gesamt: <b>${rawList || '–'}</b></div><div class="sub">Rohstoffkosten ${miss.length ? '<span class="u">Preise fehlen: ' + esc(miss.join(', ')) + '</span>' : money(raw)} · Gebühren gesamt ${money(fee)} · Dauer gesamt ${fmt(secs)} s · Erlös ${x.rev == null ? '–' : money(x.rev)}</div><div>Reingewinn ganze Kette ${gain(net, ' Cr', '–')} · <b>Cr/s ganze Kette</b> ${gain(per, ' Cr/s', '–')} <span class="rank">(nur dieses Rezept: ${x.crs == null ? '–' : fmt(x.crs) + ' Cr/s'})</span></div></div>`;
+}
+/* Suche tippen, ohne den Fokus zu verlieren */
+document.addEventListener('input', e => {
+  if (e.target.dataset.crs !== 'q') return;
+  ui.crs.q = e.target.value;
+  const p = document.getElementById('p-crs'); p.innerHTML = renderCrs();
+  const i = p.querySelector('[data-crs="q"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
+});
+
+/* ---- Preise ---- */
+function renderPrices() {
+  const head = state.stations.map(s => `<th>${esc(s.name)}<br><span class="rank">${esc(s.system)}</span></th>`).join("");
+  const body = state.goods.map(g => `<tr data-gn="${esc(g.name.toLowerCase())}"${!ui.q || g.name.toLowerCase().includes(ui.q) ? '' : ' hidden'}><td><b>${esc(g.name)}</b><br><span class="rank">${fmt(g.vol)} m³ · ${esc(g.cat)}</span></td>${state.stations.map(s => {
+    const p = state.prices[g.id + "|" + s.id], k = g.id + "|" + s.id;
+    const old = p && Date.now() - p.ts > 864e5;
+    const v = x => p && num(p[x]) ? String(p[x]).replace(".", ",") : "";
+    return `<td><div class="pc${old ? " old" : ""}"><label>Kauf <input inputmode="decimal" data-price="${k}|buy" placeholder="${refTxt(g.id)}" value="${v("buy")}"></label><label>Verk. <input inputmode="decimal" data-price="${k}|sell" placeholder="${refTxt(g.id)}" value="${v("sell")}"></label><small>${p ? age(p.ts) : REF[g.id] ? "Basispreis" : "–"}</small></div></td>`;
+  }).join("")}</tr>`).join("");
+  const pairs = [];
+  state.stations.forEach((a, i) => state.stations.slice(i + 1).forEach(b => pairs.push([a, b])));
+  return ocrPanel() + `<div class="row"><input id="q" data-q type="search" placeholder="Ware suchen ( / )" value="${esc(ui.q || '')}" style="flex:1;min-width:200px"></div><div class="sub">Kauf = was du zahlst, Verkauf = was du bekommst. Werte älter als 24 Std sind gelb markiert.</div>
+  ${state.goods.length && state.stations.length ? `<div class="tw"><table><thead><tr><th>Ware</th>${head}</tr></thead><tbody>${body}</tbody></table></div>` : HINT}
+  <h2>Einstellungen</h2><div class="card"><div class="row"><label>Frachtraum (m³)<input inputmode="decimal" data-set="cargo" value="${state.settings.cargo}"></label></div>
+  <div class="sub">Reisezeit in Minuten (einfache Strecke, optional):</div><div class="row">${pairs.map(([a, b]) => `<label>${esc(a.name)} ↔ ${esc(b.name)}<input inputmode="decimal" data-set="t:${a.id}|${b.id}" value="${state.settings.travel[a.id + "|" + b.id] ?? ""}"></label>`).join("") || `<span class="u">Mindestens zwei Stationen nötig.</span>`}</div></div>
+  <h2>Hinzufügen</h2>
+  <div class="card"><b>Ware</b><div class="row"><label>Name<input id="ng-name"></label><label>Volumen (m³)<input id="ng-vol" inputmode="decimal" value="1"></label><label>Kategorie<select id="ng-cat">${CATS.map(c => `<option>${c}</option>`).join("")}</select></label><button class="b" data-act="addGood">Hinzufügen</button></div></div>
+  <div class="card"><b>Station</b><div class="row"><label>Name<input id="ns-name"></label><label>Sternsystem<input id="ns-sys" list="sysl"></label><button class="b" data-act="addStation">Hinzufügen</button></div></div>
+  <div class="card"><b>Rezept</b><div class="row"><label>Ergebnisware<select id="nr-out">${opts(state.goods, "")}</select></label><label>Ausbeute/Durchgang<input id="nr-yield" inputmode="decimal" value="1"></label><label>Ort<select id="nr-where"><option>Fabrik</option><option>Labor</option><option>Raffinerie</option><option>Schmelze an Bord</option><option>Raffinerie/Bordschmelze</option></select></label><label>Dauer (s)<input id="nr-secs" inputmode="decimal" value="120"></label><label>Gebühr (Cr)<input id="nr-fee" inputmode="decimal" value="0"></label></div>
+  <label class="row" style="flex-direction:column;align-items:stretch;font-size:.8rem;color:var(--mut)">Zutaten, eine pro Zeile: „Name; Menge“<textarea id="nr-ing" style="min-height:80px" placeholder="Silizium; 2&#10;Eisen; 1"></textarea></label><button class="b" data-act="addRecipe">Rezept hinzufügen</button></div>
+  <h2>Verwalten</h2><div class="card">
+  ${state.goods.map(g => `<div class="row"><input data-edit="good|${g.id}|name" value="${esc(g.name)}"><input data-edit="good|${g.id}|vol" inputmode="decimal" value="${String(g.vol).replace(".", ",")}" style="width:80px"><select data-edit="good|${g.id}|cat">${CATS.map(c => `<option${c === g.cat ? " selected" : ""}>${c}</option>`).join("")}</select><button class="d" data-act="del" data-kind="good" data-id="${g.id}">Löschen</button></div>`).join("")}
+  <hr>${state.stations.map(s => `<div class="row"><input data-edit="st|${s.id}|name" value="${esc(s.name)}"><input data-edit="st|${s.id}|system" list="sysl" value="${esc(s.system)}"><button class="d" data-act="del" data-kind="st" data-id="${s.id}">Löschen</button></div>`).join("")}
+  <hr>${state.recipes.map(r => `<div class="row"><span>${esc(r.label || G(r.out)?.name || "?")} ← ${r.ing.map(i => fmt(i.qty) + "× " + esc(G(i.good)?.name ?? "?")).join(", ")} · ${esc(r.where)} · ${r.secs} s · Ausbeute ${fmt(r.yield)}</span><select data-rtier="${r.id}"><option value="">Stufe auto (${tierOf(r)})</option><option value="1"${r.tier === 1 ? ' selected' : ''}>Stufe I</option><option value="2"${r.tier === 2 ? ' selected' : ''}>Stufe II</option></select><button class="d" data-act="del" data-kind="rec" data-id="${r.id}">Löschen</button></div>`).join("") || `<span class="u">Keine Rezepte.</span>`}</div>`;
+}
+
+/* ---- Empfehlung ---- */
+function renderRec() {
+  const trades = tradeRows().filter(r => r.load > 0).sort((a, b) => b.load - a.load).slice(0, 5);
+  const recs = recRows().filter(x => x.profit != null && x.profit > 0).sort((a, b) => (b.perHour ?? -1) - (a.perHour ?? -1) || b.profit - a.profit).slice(0, 5);
+  const sm = smeltRows().filter(x => x.net != null && x.net > 0).sort((a, b) => (b.perHour ?? -1) - (a.perHour ?? -1)).slice(0, 5);
+  if (!trades.length && !recs.length && !sm.length) return HINT;
+  return `<div class="row">${tierBar()}</div><h2>Top 5 Handelsrouten</h2><div class="cards">${trades.map((r, i) => `<div class="card"><div class="rank">#${i + 1}</div>Kaufe ${esc(r.g.name)} in ${esc(r.a.name)} für ${money(r.bu)}, verkaufe in ${esc(r.b.name)} für ${money(r.se)}, Gewinn pro Ladung <span class="g">${money(r.load)}</span> (${r.units} Stück).</div>`).join("") || `<div class="hint">Keine profitable Route.</div>`}</div>
+  <h2>Top 5 Herstellungsrezepte</h2><div class="cards">${recs.map((x, i) => `<div class="card"><div class="rank">#${i + 1}</div>Stelle ${esc(x.g.name)} (${esc(x.r.where)}) für ${money(x.cost)} her und verkaufe für ${money(x.sell)}: Gewinn pro Stück <span class="g">${money(x.profit)}</span>${x.perHour != null ? `, pro Stunde <span class="g">${money(x.perHour)}</span>` : ""}.</div>`).join("") || `<div class="hint">Kein profitables Rezept.</div>`}</div><h2>Top 5 Schmelzrezepte</h2><div class="cards">${sm.map((x, i) => `<div class="card"><div class="rank">#${i + 1}</div>${esc(x.r.label)}: Produkte im Wert von ${money(x.outVal)}, Gebühr ${money(x.r.fee || 0)}, Netto pro Durchgang <span class="g">${money(x.net)}</span>${x.perHour != null ? ` (${money(x.perHour)}/Std)` : ''}${x.gainVsSale != null ? `; gegenüber dem direkten Erzverkauf ${x.gainVsSale >= 0 ? '+' : '−'}${money(Math.abs(x.gainVsSale))}` : ''}.</div>`).join("") || `<div class="hint">Kein profitables Schmelzrezept (Preise eintragen, Erz ggf. auf „selbst abbauen“).</div>`}</div>`;
+}
+
+/* ---- Daten ---- */
+function renderData() {
+  return `<div class="card"><div class="row"><button class="b" data-act="export">Export als JSON</button><button class="b" data-act="copy">Kopieren</button><button class="b" data-act="import">Import aus JSON</button><button class="d" data-act="reset">Zurücksetzen</button></div>
+  ${ui.confirmReset ? `<div class="card" style="border-color:var(--bad)">Wirklich alle Daten auf die Beispieldaten zurücksetzen?<div class="row"><button class="d" data-act="reset-yes">Ja, zurücksetzen</button><button class="b" data-act="reset-no">Abbrechen</button></div></div>` : ""}
+  <div class="sub">Export: JSON erscheint unten zum Kopieren. Import: JSON unten einfügen und „Import“ drücken.</div>
+  <textarea id="json" spellcheck="false">${esc(ui.json)}</textarea></div>`;
+}
+
+/* ---- Rendern ---- */
+const R = {trade:renderTrade, make:renderMake, crs:renderCrs, inv:renderInv, prices:renderPrices, rec:renderRec, data:renderData};
+function render(skip) {
+  sanitizeUi();
+  document.getElementById("tabs").innerHTML = TABS.map(([k, l]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`).join("");
+  for (const [k] of TABS) {
+    const p = document.getElementById("p-" + k);
+    p.className = "panel" + (ui.tab === k ? " on" : "");
+    if (k !== skip) p.innerHTML = R[k]();
+  }
+}
+
+/* ---- Ereignisse ---- */
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab],[data-sort],[data-act]");
+  if (!t) return;
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; try { localStorage.setItem('sg_tab', ui.tab); } catch (e) {} render(); return; }
+  if (t.dataset.sort) {
+    const [key, k] = t.dataset.sort.split(":"), s = ui.sort[key];
+    if (s.k === k) s.d = -s.d; else { s.k = k; s.d = -1; }
+    render(); return;
+  }
+  const a = t.dataset.act, v = id => document.getElementById(id).value;
+  if (a === "ocrApply") return ocrApply();
+  if (a === "ocrCancel") { ui.ocr = null; render(); return; }
+  if (a === 'invAdd') return invAdd();
+  if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
+  if (a === "crsSel") { ui.crsSel = ui.crsSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('crs-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+  if (a === "addGood") {
+    const n = v("ng-name").trim(), vol = parseNum(v("ng-vol"));
+    if (!n || vol == null || vol <= 0) return toast("Bitte Name und Volumen > 0 angeben.");
+    if (state.goods.some(g => g.name.toLowerCase() === n.toLowerCase())) return toast("Diese Ware gibt es schon.");
+    state.goods.push({id:uid("g"), name:n, vol, cat:v("ng-cat")});
+  } else if (a === "addStation") {
+    const n = v("ns-name").trim();
+    if (!n) return toast("Bitte einen Namen angeben.");
+    if (state.stations.some(s => s.name.toLowerCase() === n.toLowerCase())) return toast("Diese Station gibt es schon.");
+    state.stations.push({id:uid("s"), name:n, system:v("ns-sys").trim() || "–"});
+  } else if (a === "addRecipe") {
+    const ing = [];
+    for (const line of v("nr-ing").split("\n").filter(l => l.trim())) {
+      const m = line.match(/^(.+?)\s*(?:;|:|×|\bx\b)\s*([\d.,]+)\s*$/i);
+      const g = m && state.goods.find(g => g.name.toLowerCase() === m[1].trim().toLowerCase());
+      if (!g) return toast("Zutat nicht erkannt: " + line.trim());
+      ing.push({good:g.id, qty:parseNum(m[2])});
+    }
+    const y = parseNum(v("nr-yield")), secs = parseNum(v("nr-secs"));
+    if (!ing.length || ing.some(i => !(i.qty > 0)) || !y || y <= 0 || secs == null || secs < 0) return toast("Bitte Zutaten, Ausbeute und Dauer angeben.");
+    state.recipes.push({id:uid("r"), out:v("nr-out"), yield:y, where:v("nr-where"), secs, fee:parseNum(v("nr-fee")) || 0, ing});
+  } else if (a === "del") {
+    const {kind, id} = t.dataset;
+    if (kind === "good") {
+      state.goods = state.goods.filter(g => g.id !== id);
+      state.recipes = state.recipes.filter(r => r.out !== id && !(r.outs || []).some(o => o.good === id) && !r.ing.some(i => i.good === id)); delete state.mode[id];
+      for (const k of Object.keys(state.prices)) if (k.startsWith(id + "|")) delete state.prices[k];
+    } else if (kind === "st") {
+      state.stations = state.stations.filter(s => s.id !== id);
+      for (const k of Object.keys(state.settings.travel)) if (k.split('|').includes(id)) delete state.settings.travel[k];
+      for (const k of Object.keys(state.prices)) if (k.endsWith("|" + id)) delete state.prices[k];
+    } else state.recipes = state.recipes.filter(r => r.id !== id);
+  } else if (a === "export") { ui.json = JSON.stringify(state, null, 2); render(); return; }
+  else if (a === "copy") {
+    try { navigator.clipboard.writeText(document.getElementById("json").value).then(() => toast("Kopiert."), () => toast("Kopieren nicht möglich, bitte manuell markieren.")); }
+    catch (err) { toast("Kopieren nicht möglich, bitte manuell markieren."); }
+    return;
+  } else if (a === "import") {
+    try {
+      const d = JSON.parse(document.getElementById("json").value);
+      if (!Array.isArray(d.goods) || !Array.isArray(d.stations)) throw 0;
+      state = Object.assign(defaults(), d);
+      state.settings = Object.assign({cargo:100, travel:{}}, d.settings || {});
+      state.prices = d.prices || {}; state.recipes = d.recipes || []; state.mode = d.mode || {}; state = sanitize(state);
+      toast("Import erfolgreich.");
+    } catch (err) { return toast("Ungültiges JSON."); }
+  } else if (a === "reset") { ui.confirmReset = true; render(); return; }
+  else if (a === "reset-no") { ui.confirmReset = false; render(); return; }
+  else if (a === "reset-yes") { state = defaults(); ui.confirmReset = false; ui.json = ""; toast("Zurückgesetzt."); }
+  save(); render();
+});
+
+document.addEventListener("change", e => {
+  const t = e.target, d = t.dataset;
+  if (d.ocr !== undefined || d.ocrSt !== undefined || d.ocrOrd !== undefined) { ocrEdit(t); return; }
+  if (d.inv !== undefined || d.base !== undefined || d.invset !== undefined || d.invwh !== undefined) { invEdit(t); return; }
+  if (d.crs !== undefined) { ui.crs[d.crs] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
+  if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
+  if (d.loc !== undefined) { ui.loc = t.value; render(); return; }
+  if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }
+  if (d.price) {
+    const [g, s, f] = d.price.split("|"), k = g + "|" + s, p = state.prices[k] || {};
+    p[f] = parseNum(t.value); p.ts = Date.now();
+    if (refWarn(g, p[f])) toast('⚠ ' + (G(g)?.name || g) + ': weicht stark vom Wiki-Grundpreis ab (' + refTxt(g) + ' Cr). Zahlendreher?');
+    if (p.buy == null && p.sell == null) delete state.prices[k]; else state.prices[k] = p;
+    const c = t.closest(".pc"); c.classList.remove("old"); c.querySelector("small").textContent = "gerade eben";
+    save(); render("prices"); return;
+  }
+  if (d.f) ui.f[d.f] = d.f === "min" ? (parseNum(t.value) || 0) : t.value;
+  else if (d.hst !== undefined) ui.hst = t.value;
+  else if (d.target !== undefined) ui.target = t.value;
+  else if (d.ship !== undefined) { const v = +t.value; if (v > 0) state.settings.cargo = v; }
+  else if (d.round !== undefined) state.settings.round = t.checked;
+  else if (d.mode) state.mode[d.mode] = t.value;
+  else if (d.set) {
+    const v = parseNum(t.value);
+    if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "refit") state.settings.refit = t.value;
+    else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
+  } else if (d.edit) {
+    const [kind, id, field] = d.edit.split("|"), o = kind === "good" ? G(id) : S(id);
+    if (!o) return;
+    if (field === "vol") { const v = parseNum(t.value); if (v != null && v > 0) o.vol = v; }
+    else if (t.value.trim() || field === "system") o[field] = t.value.trim();
+  } else return;
+  save(); render();
+});
+
+/* ---- Start ---- */
+(async function init() {
+  const s = loadSaved();
+  if (s && Array.isArray(s.goods) && Array.isArray(s.stations)) {
+    state = sanitize(s.dataVer === DATA_VER ? Object.assign(defaults(), s) : migrate(s));
+    let dirty = s.dataVer !== DATA_VER;
+    if (!state.seedCleaned) {
+      /* alte Beispielpreise der Solarzelle I entfernen, damit der Basispreis gilt */
+      for (const [k, v] of Object.entries({'Solarzelle I|lev': 6500, 'Solarzelle I|sky': 29000, 'Solarzelle I|sci': 15500})) { const p = state.prices[k]; if (p && p.buy === v && p.sell === v) delete state.prices[k]; }
+      state.seedCleaned = true; dirty = true;
+    }
+    if (dirty) save();
+    state.settings = Object.assign({cargo:100, travel:{}}, s.settings || {});
+  }
+  try { const p = await loadMarketData(); if (p) state.prices = p; } catch (e) {}
+  render();
+})();
+</script>
+</body>
+</html>
