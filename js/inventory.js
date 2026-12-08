@@ -66,7 +66,7 @@ function planInv(lam = 0) {
     use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
     tr.forEach((t, k) => { A[gi[t.g]][use.length + k] = 1; });
     caps.forEach(([, k], i) => { A[goods.length + i][use.length + k] = 1; });
-    const c = [...use.map(r => -(r.fee || 0) - lam * (r.secs || 0)), ...tr.map(t => t.p)];
+    const c = [...use.map(r => -(r.fee || 0) - lam * (r.secs || 0) / slotsOf(r.where)), ...tr.map(t => t.p)];
     const x = simplex(c, A, [...goods.map(g => inv[g] || 0), ...caps.map(([t]) => t.cap)]);
     if (!x) return {error: true};
     use.forEach((r, j) => xr.set(r, x[j]));
@@ -89,7 +89,34 @@ function planInv(lam = 0) {
   const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => { const s = sellRev(g, pr(g), q); return {g, q, p: pr(g), rev: s.rev, avg: s.avg, last: s.last, left: q - s.sold}; }).sort((a, b) => (b.rev || 0) - (a.rev || 0));
   const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
   const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
-  return {lam, time: Object.values(secs).reduce((a, b) => a + b, 0), inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+  const seq = Object.values(secs).reduce((a, b) => a + b, 0), sim = simPlan(plan, inv);
+  return {lam, time: sim.time, seq, fac: sim.fac, inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+}
+/* Gleichzeitige Plätze je Anlage. Im Spiel (Alex, 12/2026): Fabrik und Raffinerie je 3, laufen parallel.
+   Labor und Bordschmelze: Annahme, einstellbar. */
+const SLOTS_DEF = {Fabrik: 3, Raffinerie: 3, Labor: 3, 'Schmelze an Bord': 1};
+const slotsOf = w => { const v = (state.settings.slots || {})[w]; return v >= 1 ? Math.floor(v) : SLOTS_DEF[w] || 1; };
+/* Ablauf simulieren: jeder Platz arbeitet einen Durchgang nach dem anderen ab; ein Durchgang startet, sobald seine
+   Zutaten da sind (Vorprodukte zuerst). Ergebnis: Gesamtdauer, wenn alle Anlagen gleichzeitig laufen. */
+function simPlan(plan, inv) {
+  if (!plan.length) return {time: 0, fac: {}};
+  const stock = {...inv}, left = plan.map(p => p.k), busy = {}, run = [], fac = {};
+  let t = 0, guard = 0;
+  const can = p => p.r.ing.every(i => (stock[i.good] || 0) + 1e-9 >= i.qty);
+  for (;;) {
+    for (let i = 0; i < plan.length; i++) {
+      const p = plan[i], w = p.r.where;
+      while (left[i] > 0 && (busy[w] || 0) < slotsOf(w) && can(p)) {
+        p.r.ing.forEach(x => { stock[x.good] -= x.qty; });
+        left[i]--; busy[w] = (busy[w] || 0) + 1; run.push({end: t + (p.r.secs || 0), p, w});
+      }
+    }
+    if (!run.length || ++guard > 200000) break;
+    run.sort((a, b) => a.end - b.end);
+    const nx = run[0].end;
+    while (run.length && run[0].end <= nx + 1e-9) { const j = run.shift(); t = j.end; busy[j.w]--; fac[j.w] = t; outsOf(j.p.r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty; }); }
+  }
+  return {time: t, fac};
 }
 /* Auswahl „mehr oder weniger verarbeiten“: Pläne für verschiedene Zeitwerte, nur solche, bei denen mehr Zeit auch mehr Gewinn bringt */
 const LAMS = [Infinity, 2000, 1000, 500, 300, 200, 130, 80, 50, 35, 20, 13, 8, 5, 3, 2, 1, 0.5, 0];
@@ -492,13 +519,14 @@ function invResults() {
   const P = os[sel], base = P.base, max = os[os.length - 1];
   const nm = g => esc(G(g)?.name || g), extra = o => o.total - base, perH = o => o.time > 0 ? extra(o) / o.time * 3600 : null;
   /* 1. Auswahl */
-  let h = `<h2>Wie viel willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Links: schnell an Geld, weniger Gewinn. Rechts: alles verarbeiten, mehr Gewinn, dauert länger. Zeit = alle Durchgänge nacheinander.</div>`
+  let h = `<h2>Wie viel willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Links: schnell an Geld, weniger Gewinn. Rechts: alles verarbeiten, mehr Gewinn, dauert länger. Zeit = bis alles fertig ist, alle Anlagen laufen gleichzeitig.</div>
+    <div class="row slots"><span class="rank">Gleichzeitige Plätze:</span>${FAC.map(([w, l]) => `<label class="chk">${l}<input inputmode="numeric" data-slots="${esc(w)}" value="${slotsOf(w)}" aria-label="Plätze ${esc(w)}"></label>`).join('')}</div>`
     + (os.length > 1 ? `<input type="range" class="islider" min="0" max="${os.length - 1}" step="1" value="${sel}" data-invopt aria-label="Mehr oder weniger verarbeiten"><div class="islabels"><span>⚡ schneller Geld</span><span>mehr Gewinn 🏭</span></div>` : '')
     + `<div class="iopts">${os.map((o, i) => `<button class="iopt${i === sel ? ' on' : ''}" data-act="invOpt" data-i="${i}"><b>${optName(o, i, os.length)}</b><span class="big">${money(Math.round(o.total))}</span><span>${o.time ? fmtT(o.time) : 'sofort'}${o.plan.length ? ' · ' + fmt(o.plan.length) + ' Schritte' : ''}</span>${o.time ? `<span class="g">+${fmt(Math.round(extra(o)))} Cr</span><span class="rank">${fmt(Math.round(perH(o)))} Cr/Std · ${fmt(Math.round(extra(o) / Math.max(1, extra(max)) * 100))} % vom Max.</span>` : '<span class="rank">alles direkt verkaufen</span>'}</button>`).join('')}</div>`
     + (os.length > 2 ? invChart(os, sel) : '') + `</div>`;
   /* 2. Bilanz der gewählten Stufe */
   const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v}</b></div>`;
-  h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit', P.time ? fmtT(P.time) : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
+  h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit (parallel)', P.time ? fmtT(P.time) + `<small>${FAC.filter(([w]) => P.fac[w]).map(([w, l]) => l + ' ' + fmtT(P.fac[w])).join(' · ')} · nacheinander wären es ${fmtT(P.seq)}</small>` : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
     + `<div class="sub">Gebühren = Nutzungsgebühr der Anlage je Durchgang (Wiki), im Reinerlös schon abgezogen. Du brauchst sie als Bargeld vorab. Dein Bestand gilt als vorhanden, es zählen keine Einkaufskosten.${P.missing.length ? ` <span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span>` : ''}</div>`;
   /* 3. Produktionsplan als abhakbare Schrittliste */
   if (P.plan.length) {
@@ -507,7 +535,7 @@ function invResults() {
     const done = rows.filter(x => ui.invDone[x.id]).length;
     h += `<h2>Produktionsplan <span class="rank">${fmt(done)} von ${fmt(rows.length)} erledigt</span></h2><div class="tw"><table class="plan"><thead><tr><th></th><th>#</th><th>Anlage</th><th>Herstellen</th><th>Zutaten → Ergebnis</th><th>Zeit</th><th>Gebühr</th><th>Mehrwert</th></tr></thead><tbody>`
       + rows.map(x => `<tr class="${ui.invDone[x.id] ? 'done' : ''}"><td><input type="checkbox" data-invdone="${esc(x.id)}"${ui.invDone[x.id] ? ' checked' : ''} aria-label="erledigt"></td><td class="rank">${x.n}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td><b>${fmt(x.k)}× ${esc(recName(x.r))}</b></td><td><span class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</span><br>→ ${outsOf(x.r).map(o => fmt(o.qty * x.k) + '× ' + nm(o.good)).join(', ')}</td><td>${fmtT(x.t)}<br><span class="rank">${fmt(x.k)} Durchg.</span></td><td>${x.r.fee ? money(x.k * x.r.fee) : '–'}</td><td>${gain(Math.round(x.add), ' Cr')}${x.ph != null ? `<br><span class="rank">${fmt(Math.round(x.ph))} Cr/Std</span>` : ''}</td></tr>`).join('')
-      + `</tbody></table></div><div class="sub">Reihenfolge: Vorprodukte zuerst. Mehrwert = Wert der Ergebnisse − Wert der Zutaten − Gebühr (Preis des ersten Stücks). Ein negativer Mehrwert bei einem Vorprodukt lohnt sich über den späteren Schritt, der es weiterverarbeitet. Häkchen merken sich, was du schon erledigt hast.</div>`;
+      + `</tbody></table></div><div class="sub">Reihenfolge: Vorprodukte zuerst. Zeit je Schritt = alle Durchgänge auf einem Platz; mit mehreren Plätzen geht es entsprechend schneller. Mehrwert = Wert der Ergebnisse − Wert der Zutaten − Gebühr (Preis des ersten Stücks). Ein negativer Mehrwert bei einem Vorprodukt lohnt sich über den späteren Schritt, der es weiterverarbeitet. Häkchen merken sich, was du schon erledigt hast.</div>`;
   } else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
   /* Material-Bilanz */
   const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
@@ -530,4 +558,8 @@ function invRefresh() { const el = document.getElementById('inv-results'); if (e
 /* Regler und Optionen: Stufe wählen, Häkchen im Plan */
 function invPick(i) { const os = invOptCached(); if (os[i]) { ui.inv.lam = os[i].lam; invRefresh(); const r = document.querySelector('[data-invopt]'); if (r) r.focus(); } }
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.invopt !== undefined) invPick(+e.target.value); });
-document.addEventListener('change', e => { const d = e.target.dataset; if (d && d.invdone !== undefined) { ui.invDone[d.invdone] = e.target.checked; invRefresh(); } });
+document.addEventListener('change', e => {
+  const d = e.target.dataset; if (!d) return;
+  if (d.invdone !== undefined) { ui.invDone[d.invdone] = e.target.checked; invRefresh(); }
+  if (d.slots !== undefined) { const v = Math.round(parseNum(e.target.value) || 0); state.settings.slots = state.settings.slots || {}; if (v >= 1 && v <= 20) state.settings.slots[d.slots] = v; else delete state.settings.slots[d.slots]; save(); invRefresh(); }
+});
