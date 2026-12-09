@@ -1,7 +1,7 @@
 /* Zustand, Speichern im Browser, Preisimport */
 "use strict";
 let state = defaults();
-const ui = {tab:(() => { try { return localStorage.getItem('sg_tab2') || 'ship'; } catch (e) { return 'ship'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"perHour",d:-1}}, f:{sys:"",st:"",min:0,pos:true,q:""}, hst:"*", confirmReset:false, json:"", more:{}, lim:{trade:100, crs:100, make:60}, pf:{cat:"", own:false}, plim:40};
+const ui = {tab:(() => { try { return localStorage.getItem('sg_tab2') || 'ship'; } catch (e) { return 'ship'; } })(), sort:{trade:{k:"load",d:-1}, make:{k:"tot",d:-1}}, f:{sys:"",st:"",min:0,pos:true,q:""}, hst:"*", confirmReset:false, json:"", more:{}, lim:{trade:100, crs:100, make:60}, pf:{cat:"", own:false}, plim:40};
 
 /* ---- Speicher ---- */
 function save() { save.v = (save.v || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }

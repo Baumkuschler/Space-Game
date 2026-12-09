@@ -41,7 +41,7 @@ function tbl(cols, rows, key) {
     + (rs.length > shown.length ? `<div class="more"><span class="rank">${fmt(shown.length)} von ${fmt(rs.length)} Zeilen</span><button data-act="more" data-key="${key}">Alle ${fmt(rs.length)} anzeigen</button></div>` : '');
 }
 const ownCount = () => Object.values(state.prices).filter(p => num(p.buy) || num(p.sell)).length;
-const HINT = `<div class="hint">Trage zuerst Preise ein: Tab „Preise“, je Ware und Station Kauf- und Verkaufspreis (mindestens zwei Stationen für den Handel).</div>`;
+const HINT = `<div class="hint">Trage zuerst Preise ein: Reiter „Markt &amp; Preise“, je Ware und Station Kauf- und Verkaufspreis (mindestens zwei Stationen für den Handel).</div>`;
 
 /* ---- Referenzpreise (Wiki-Grundpreis, Markt tau Ceti), Schiffe, Prüfungen, Tastatur ---- */
 const REF = Object.fromEntries(`Aluminium|240;Deuterium|2700;Eisen|185;Helium-3|2500;Kohlenstoff|220;Nickel|370;Sauerstoff|90;Schlacke|20;Schwefel|85;Silizium|200;Wasser|120;Eisen-Nickel-Erz|100;Große Schrottteile|400;Helium-3-Erz|150;Kohlenstoff-Erz|70;Kometeneis|50;Rohschrott|57;Silikatgestein|60;Metallsplitter|175;Alien-Kristall|1500;Düsen|960;Emitter|3450;Fokuslinse|580;Harte Fokuslinse|665;Läufe|1480;Leiterkabel|370;Photozellen|530;Präzisionslinse|865;Schaltkreise|795;Speicherzellen|870;Spulen|850;Strukturplatten|425;Träger|840;Antriebskern|3450;Energieblock|2200;Rumpfsegment|4750;Steuereinheit|1850;Frachtcontainer S|4500;Frachtcontainer M|15000;Frachtcontainer L|40000;Sicherheitscontainer S|7500;Sicherheitscontainer M|24000;Sicherheitscontainer L|64000;Falke|250;Geschosse (Eisenkern)|15;Naniten-Paste|980;Sprungtank|933;Sprungtank, gefüllt|16417;Strukturpaste|490;Treibstoff (CO/O₂)|100;Abbauverstärker|9300;AM-Raketenwerfer I|30500;AM-Raketenwerfer II|78500;Antrieb I|1750;Antrieb II|80000;Ausrichthilfe|11000;Batterie I|13500;Batterie II|80000;Bergbaulaser I|13500;Bergbaulaser II|80000;Deflektor-Härter|31000;Deflektor-Modul I|52000;Deflektor-Taktgeber|20500;Deflektorverstärker I|25500;Dynamo-Regler|9450;Energieverstärker|6550;Frachtraumerweiterung I|13500;Frachtraumerweiterung II|80000;Großer Sammler|10500;Ionenfokussierer|7800;Ionenkanone I|30000;Ionenkanone II|82000;Kabelbaum L I|36500;Kabelbaum L II|123000;Kabelbaum M I|19000;Kabelbaum M II|84000;Kabelbaum S I|1100;Kabelbaum S II|80000;Kühlkörper I|12500;Leichtbaustreben|15500;Nachbrenner|14000;Nachführrechner|11000;Nanitenreparatur|11500;Panzerplatte I|18000;Panzerplatte II|85500;Railgun I|30500;Railgun II|83000;Railgun-Stabilisator|13000;Raketenlenkung|10500;Reichweitenverstärker|8800;Resistenzbeschichtung Antimaterie I|12500;Resistenzbeschichtung Antimaterie II|73000;Resistenzbeschichtung Ballistik I|14000;Resistenzbeschichtung Ballistik II|77000;Resistenzbeschichtung Ionen I|34500;Schmelze an Bord I|13500;Schrottschneider|18000;Schubverstärker|14000;Solarzelle I|15500;Stasis-Netz|9850;Strukturverstärkung|14500;Waffenverstärker|8650;Warp-Stabilisator|13000;Warp-Störer I|11500;Zielmarkierer|7700;Zielrechner|11000;Abbau-Fahrzeug|27500;Forschungsstation|110000;Gangknoten|6870;Gangstück|687;Gewächshaus|165000;Insektenfarm|82500;Klonkammer|41200;Klonzentrum|165000;Luftkuppel|27500;Mischanlage|55000;Mühle|41200;Solarfeld|41200;Verwaltungszentrum|165000;Wasserpumpe|110000;Xeno-Resonator|3000;Biomasse-Startkultur|2200;Abwehr-Booster|5730;Angriffs-Booster|5730;Bergbau-Booster|5730;Flug-Booster|5730;Arbeitsklon|68;Protein|68;Dünger|26;Fruchtbare Erde|23;Hanf|189;Hanfsamen|568;Heilkraut|321;Heilkrautsamen|964;Pflanzenreste|33;Rohboden|5;Weizen|216;Weizensaat|648;Weizenschrot|261;Alien-Bruchstück|5900;Alien-Kristallsplitter|100;Beschädigte Ionenkanone I|6000;Wrackteile|2000;Saatgut-Tresor|2200;Erd-Whisky|3000;Medizinkiste|1800;Echter Kaffee|1500;Eingeschlossenes Gas|3000;Flugschreiber|6000;Kristallgeode|2500;Meteoriteneisen|3500;Papierbuch|2000;Schallplatte|2500;Sternenstaub-Phiole|2000;Stilles Auge|25000;Versiegelte Frachtkapsel|8000;Xeno-Datenkern|5000;Xeno-Glyphenplatte|4000;Xeno-Kondensator|2500;Deflektor-Modul II|221500;Deflektor-Nachlader|220500;Deflektorverstärker II|191000;Kühlkörper II|142500;Langrohr-Ionenkanone|159500;Resistenzbeschichtung Ionen II|228500;Sprungantrieb I|173913;Warp-Störer II|156500`.split(';').map(x => x.split('|')).map(([n, v]) => [n, +v]));
@@ -62,7 +62,7 @@ const volGuess = g => g.id === g.name && g.vol === 1 && !(g.id in VOL);
      Preis des k-ten verkauften Stücks (k ab 0) = Startpreis × √(a ÷ (a + k)), a = Normalbestand + A_OFF.
      Der Preis hängt nur vom Lagerbestand ab: Einzelverkäufe bringen genau so viel wie ein großer Verkauf.
      Der Markt nimmt nur, solange der Preis über Min. liegt (passt zu den Höchstmengen im Spiel, ±15 %).
-   Annahmen (in „Preise“ einstellbar und kalibrierbar):
+   Annahmen (in „Markt & Preise“ einstellbar und kalibrierbar):
    - Ohne eingetragenen Verkaufspreis gilt ein fester Anteil vom Grundpreis (SELL_DEF %, im Spiel bestätigt), oder der
      Median deiner eingetragenen Verkaufspreise ÷ Grundpreis, sobald mindestens 3 Einträge da sind.
    - Normalbestand: gemessen für die Waren in NSTOCK, sonst NSTOCK_DEF (häufigster Wert) oder eigener Eintrag.
@@ -192,7 +192,9 @@ function sanitize(s) {
   s.prices = s.prices && typeof s.prices === 'object' ? s.prices : {};
   s.mode = s.mode && typeof s.mode === 'object' ? s.mode : {};
   s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
-  s.val = s.val && typeof s.val === 'object' ? s.val : {};
+  /* früher getrennte Inventare (Verkaufswert, Inventar-Planer): jetzt ein Bestand */
+  if (s.val && typeof s.val === 'object' && !Object.keys(s.inv).length) s.inv = s.val;
+  delete s.val;
   s.base = s.base && typeof s.base === 'object' ? s.base : {};
   /* alte Markttiefe-Kalibrierung (geometrisches Modell) passt nicht zur gemessenen Lagerformel */
   delete s.depth; if (s.settings) delete s.settings.depthCr;
@@ -209,6 +211,9 @@ function sanitize(s) {
 /* Auswahlen im UI zurücksetzen, wenn Station/Tab nicht mehr existiert */
 function sanitizeUi() {
   const has = id => state.stations.some(s => s.id === id);
+  /* alte Reiter: Cr/s und Empfehlung sind in Herstellen aufgegangen, Verkaufswert in Mein Inventar */
+  if (ui.tab === 'crs' || ui.tab === 'rec') ui.tab = 'make';
+  if (ui.tab === 'val') { ui.tab = 'inv'; ui.invView = 'sell'; }
   if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'ship';
   if (ui.hst !== '*' && !has(ui.hst)) ui.hst = '*';
   if (ui.f.st && !has(ui.f.st)) ui.f.st = '';
@@ -222,12 +227,12 @@ document.addEventListener('input', e => {
   const pb = priceBody(), b = document.getElementById('pbody'), m = document.getElementById('pmore');
   if (b) b.innerHTML = pb.html; if (m) m.innerHTML = pb.more;
 });
-/* Live-Suche in Handel und Cr/s: kurz nach dem Tippen neu rechnen, Fokus und Cursor bleiben */
+/* Live-Suche in Handel und Herstellen: kurz nach dem Tippen neu rechnen, Fokus und Cursor bleiben */
 document.addEventListener('input', e => {
-  const t = e.target, sel = t.dataset.f === 'q' ? '[data-f="q"]' : t.dataset.crs === 'q' ? '[data-crs="q"]' : null;
+  const t = e.target, sel = t.dataset.f === 'q' ? '[data-f="q"]' : t.dataset.mk === 'q' ? '[data-mk="q"]' : null;
   if (!sel) return;
   clearTimeout(liveT); liveT = setTimeout(() => {
-    if (t.dataset.f) ui.f.q = t.value; else ui.crs.q = t.value;
+    if (t.dataset.f) ui.f.q = t.value; else ui.mk.q = t.value;
     const pos = t.selectionStart; render();
     const n = document.querySelector('.panel.on ' + sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} }
   }, 250);

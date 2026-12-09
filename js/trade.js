@@ -40,10 +40,17 @@ function renderTrade() {
     <label>Mindestmarge (%)<input data-f="min" inputmode="decimal" value="${f.min ? String(f.min).replace(".", ",") : ""}" placeholder="0"></label>
     <label>Frachtraum (m³)<input data-set="cargo" inputmode="decimal" value="${state.settings.cargo}"></label><label>Schiff<select data-ship><option value="">Preset…</option>${fitCargoOpt()}${SHIPS.map(([n, c]) => `<option value="${c}">${n} (${c} m³)</option>`).join('')}</select></label><label class="chk"><input type="checkbox" data-round${state.settings.round ? ' checked' : ''}>Rückfahrt einrechnen</label>
     <label class="chk"><input type="checkbox" data-f="pos"${f.pos ? ' checked' : ''}>Nur Routen mit Gewinn</label>
-  </div><div class="sub">${fmt(rows.length)} von ${fmt(all.length)} Routen. Beste Menge = so viel einladen bringt den meisten Gewinn: beim Kaufen steigt der Preis, beim Verkaufen fällt er (gemessene Marktformel). Höchstens laden = bis zu dieser Menge bleibt die Fahrt insgesamt im Plus.</div></div>` + (rows.length ? tbl(cols, rows, "trade") : tradeEmpty(all, f));
+  </div><div class="sub">${fmt(rows.length)} von ${fmt(all.length)} Routen. Beste Menge = so viel einladen bringt den meisten Gewinn: beim Kaufen steigt der Preis, beim Verkaufen fällt er (gemessene Marktformel). Höchstens laden = bis zu dieser Menge bleibt die Fahrt insgesamt im Plus.</div>${travelFold()}</div>` + (rows.length ? tbl(cols, rows, "trade") : tradeEmpty(all, f));
 }
 function tradeEmpty(all, f) {
   if (!all.length) return HINT;
   if (f.pos && !all.some(r => r.load > 0)) return `<div class="hint"><b>Noch keine Route mit Gewinn.</b> ${ownCount() ? 'Mit deinen Preisen' : 'Ohne eigene Preise rechnet der Rechner mit Schätzwerten (Kauf ' + fmt(buyPct()) + ' %, Verkauf ' + fmt(sellPct().pct) + ' % vom Wiki-Grundpreis); so'} lohnt sich keine Strecke. Trage echte Kauf- und Verkaufspreise von mindestens zwei Stationen ein.<div class="row"><button class="b" data-tab="prices">Zu den Preisen</button><button data-act="showAll">Trotzdem alle Routen zeigen</button></div></div>`;
   return `<div class="hint">Keine Treffer für diese Filter.</div>`;
+}
+/* Reisezeiten (optional) für Gewinn/Min */
+function travelFold() {
+  const pairs = [];
+  state.stations.forEach((a, i) => state.stations.slice(i + 1).forEach(b => pairs.push([a, b])));
+  const n = pairs.filter(([a, b]) => travel(a.id, b.id)).length;
+  return `<details class="fold sub-fold"${ui.open?.travel ? ' open' : ''} data-fold="travel"><summary><b>Reisezeiten</b> <span class="rank">${n ? fmt(n) + ' eingetragen' : 'optional, für Gewinn/Min'}</span></summary><div class="sub">Minuten je einfache Strecke:</div><div class="row">${pairs.map(([a, b]) => `<label>${esc(a.name)} ↔ ${esc(b.name)}<input inputmode="decimal" data-set="t:${a.id}|${b.id}" value="${state.settings.travel[a.id + "|" + b.id] ?? ""}"></label>`).join("") || `<span class="u">Mindestens zwei Stationen nötig.</span>`}</div></details>`;
 }

@@ -98,11 +98,11 @@ function ocrEdit(t) {
   if (f === 'on') r.on = t.checked; else if (f === 'good') r.good = t.value; else r[f] = parseNum(t.value);
 }
 document.addEventListener('paste', e => {
-  if (ui.tab !== 'prices' && ui.tab !== 'inv' && ui.tab !== 'val') return;
+  if (ui.tab !== 'prices' && ui.tab !== 'inv') return;
   const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
   if (!it) {
     if (ui.tab !== 'prices' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { invLog('Strg+V ausgelöst, aber kein Bild in der Zwischenablage (Typen: ' + [...(e.clipboardData ? e.clipboardData.types : [])].join(', ') + ')'); toast('Kein Bild in der Zwischenablage gefunden.'); render(); }
     return;
   }
-  e.preventDefault(); (ui.tab === 'inv' ? runInvOcr : ui.tab === 'val' ? runValOcr : runOcr)(it.getAsFile());
+  e.preventDefault(); (ui.tab === 'inv' ? runInvOcr : runOcr)(it.getAsFile());
 });
