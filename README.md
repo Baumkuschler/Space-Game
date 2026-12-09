@@ -81,6 +81,7 @@ ones define):
 | File | Contents |
 | --- | --- |
 | `js/data.js` | Stations, recipes (`DATA`, `DATA2`), volumes, default state |
+| `js/catalog.js` | Game data from the spacegame-credit-companion catalog (MIT, see docs/THIRD-PARTY-NOTICES.md): stocks, markups, jumps, repair costs, ore belts |
 | `js/state.js` | State, saving in the browser, price import |
 | `js/core.js` | Helpers, reference prices, sell-price model, checks, keyboard |
 | `js/trade.js` | Handel tab |

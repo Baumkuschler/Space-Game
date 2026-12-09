@@ -60,7 +60,10 @@ test('Normalbestände aus Station Levante: Preis bei diesem Bestand = 85 % vom G
   // Läufe standen in Levante bei 55 Stück (Normalbestand 30): 948 Cr im Spiel
   const p = app.sellEst('Läufe') * Math.sqrt((app.nstock('Läufe') + 3) / (55 + 3));
   assert.ok(Math.abs(p - 948) < 1.5, String(p));
-  // Helium-3 bei 50 Stück: 2.231 Cr im Spiel
-  const h = app.sellEst('Helium-3') * Math.sqrt((app.nstock('Helium-3') + 3) / (50 + 3));
-  assert.ok(Math.abs(h - 2231) < 15, String(h));
+  // Helium-3 bei 50 Stück: 2.231 Cr im Spiel = 85 % vom Grundpreis mit +5 % Aufschlag in 40 Eridani B, Normalbestand 50 (Spieldaten)
+  assert.equal(app.nstock('Helium-3'), 50);
+  const h = app.price('Helium-3', 'eri40', 'sell') * Math.sqrt((app.nstock('Helium-3') + 3) / (50 + 3));
+  assert.ok(Math.abs(h - 2231) < 1.5, String(h));
+  // Helium-3-Eis bei 500 Stück: 133 Cr im Spiel
+  assert.ok(Math.abs(app.price('Helium-3-Erz', 'eri40', 'sell') - 133) < 1.5);
 });

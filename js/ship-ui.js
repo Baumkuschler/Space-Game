@@ -81,14 +81,28 @@ function warpCard(h, s, st) {
   return `<div class="card"><b>🌀 Warp & Treibstoff</b> <span class="rank">Spielwerte ${esc(curFit().f.drive)}</span>
   <div class="row"><label>Warp-Strecke (AU)<input data-shset="wAU" inputmode="decimal" style="width:90px" value="${String(d).replace('.', ',')}"></label></div>
   <div class="kpis">${[['Sprit je Warp', `${fmt(fuel)} E <span class="rank">(${fmt(st.wf0)} + ${fmt(st.wfA)} je AU)</span>`], ['Warp-Socket', `−${fmt(wear)} % <span class="rank">(${fmt(st.ws0)} + ${fmt(st.wsA)} je AU)</span>`], ['Warps mit vollem Tank', fuel > 0 ? fmt(Math.floor(h.tank / fuel)) : '–'], ['Warp-Reichweite (voller Tank)', fmt(st.warpRange) + ' AU'], ['Sprit bei Vollschub', f3(st.fuelFull) + ' E/s'], [`Bei ${Math.round(st.thr * 100)} % Schub`, st.fuelNow > 0 ? `${f3(st.fuelNow)} E/s <span class="rank">(Tank ${fmtT(h.tank / st.fuelNow)})</span>` : '0 E/s']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
+  ${repairTxt(wear, st)}
   <div class="sub">Tank ${fmt(h.tank)} E. Warp-Reichweite = (Tank − ${fmt(st.wf0)}) ÷ ${fmt(st.wfA)} je AU, wie im Spiel. Der Socket-Zustand sinkt mit jedem Warp; rechtzeitig reparieren.</div></div>`;
+}
+/* Reparatur in der Werft laut Spieldaten: Warp-Socket Cr je %, Sprung-Socket Schaltkreise + Aluminium je % */
+function repairTxt(wear, st) {
+  const sys = state.stations.filter(x => SYSINFO[x.id]).map(x => ({n: x.name, c: SYSINFO[x.id].warpRep})).sort((a, b) => a.c - b.c);
+  if (!sys.length) return '';
+  const lo = sys[0], hi = sys[sys.length - 1];
+  let t = `<div class="sub">🔧 Reparatur je Warp (−${fmt(wear)} %): <b>${money(wear * lo.c)}</b> in ${esc(lo.n)} (${lo.c} Cr je %) bis ${money(wear * hi.c)} in ${esc(hi.n)}. Werft-Preise je %: ${sys.map(x => `${esc(x.n)} ${x.c} Cr`).join(' · ')} (Spieldaten).</div>`;
+  if (st.jw) { const r = SYSINFO.tau.jumpRep; t += `<div class="sub">🌌 Sprung: −${fmt(st.jw)} % Sprung-Socket je Sprung, Reparatur je Sprung ${Object.entries(r).map(([g, k]) => `${fmt(k * st.jw)} ${esc(g)}`).join(' + ')} (${fmt(r.Schaltkreise)} bzw. ${fmt(r.Aluminium)} je %, Spieldaten). Ein Sprung braucht einen gefüllten Sprungtank.</div>`; }
+  return t;
+}
+/* Abbaugebiete aller Systeme mit Sonnenabstand (Spieldaten) für die Strombilanz */
+function beltOpts(au) {
+  return state.stations.filter(x => SYSINFO[x.id]).map(x => `<optgroup label="${esc(x.name)}">${SYSINFO[x.id].belts.map(b => { const m = Math.round((b.min + b.max) / 2 * 100) / 100; return `<option value="${m}"${Math.abs(m - au) < 1e-9 ? ' selected' : ''}>${esc(b.name)} · ${esc(b.ore)} · ${fmt(b.min)}–${fmt(b.max)} AU (${fmt(solarAt(m))} kW)</option>`; }).join('')}</optgroup>`).join('');
 }
 function renderShip() {
   const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
   const maxCargo = h.cargo * (1 + 0.5 * h.lo);
   let o = `<div class="card"><div class="row" style="gap:6px">${HULLS.map(x => `<button class="chip${x.id === h.id ? ' on' : ''}" data-act="shShip" data-id="${esc(x.id)}">${esc(x.id)}<span class="rank"> ${esc(x.role)}</span></button>`).join('')}</div>
   <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³'], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
-  <div class="sub">Werte laut Fan-Wiki (0.6.1-alpha). ${h.dynOk ? `Dynamo-Faktor ${fmt(h.dyn)} (im Spiel bestätigt).` : 'Dynamo-Faktor 1 (Annahme; bestätigt sind nur Weasel 1,4, Armadillo 1 und GX3 1).'}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
+  <div class="sub">Werte laut Fan-Wiki und Spieldaten (0.6.1-alpha). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (Spieldaten, eingerechnet).` : ''}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
   /* Optimierer */
   o += `<div class="card"><b>🤖 Bestes Fitting berechnen</b><div class="sub">Rolle wählen: das Fitting wird sofort berechnet. Präferenzen passen es live an.</div>
   <div class="row" style="gap:6px">${ROLES.map(([k, l, d]) => `<button class="chip${s.role === k ? ' on' : ''}" data-act="shRole" data-id="${k}" title="${esc(d)}">${l}</button>`).join('')}</div>
@@ -106,7 +120,8 @@ function renderShip() {
   <div class="card"><b>⚡ Strombilanz</b>
   <div class="row"><label>Schub ${Math.round(st.thr * 100)} %<input type="range" min="0" max="100" step="5" data-shset="thr" value="${Math.round(st.thr * 100)}" style="min-height:auto;width:150px;padding:0"></label>
   <label>Sonnenabstand (AU)<input data-shset="au" inputmode="decimal" style="width:80px" value="${String(s.au).replace('.', ',')}"></label>
-  <label>Solar je Zelle, im Spiel abgelesen (kW)<input data-shset="solarKw" inputmode="decimal" style="width:110px" placeholder="${fmt(120 / s.au ** 2)} (berechnet)" value="${s.solarKw ? String(s.solarKw).replace('.', ',') : ''}"></label></div>
+  <label>Abbaugebiet<select data-shset="belt"><option value="">Gebiet wählen…</option>${beltOpts(s.au)}</select></label>
+  <label>Solar je Zelle, im Spiel abgelesen (kW)<input data-shset="solarKw" inputmode="decimal" style="width:110px" placeholder="${fmt(solarAt(s.au))} (berechnet)" value="${s.solarKw ? String(s.solarKw).replace('.', ',') : ''}"></label></div>
   <table class="mini"><tbody>
   <tr><th></th><th>Unter Schub <span class="rank">${Math.round(st.thr * 100)} %</span></th><th>Im Stand</th><th>Alles an <span class="rank">(Stand)</span></th></tr>
   <tr><td>Dynamo</td><td>${fmt(st.dynamo)} kW</td><td>–</td><td>–</td></tr>
@@ -114,7 +129,7 @@ function renderShip() {
   <tr><td>Verbrauch <span class="rank">inkl. ${fmt(st.loss * 100)} % Verlust</span></td><td>${fmt(st.useT)} kW</td><td>${fmt(st.useS)} kW</td><td>${fmt(st.solar - st.netAllS)} kW</td></tr>
   <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT, 1)}</td><td>${runTxt(st.netS, st.runS, 1)}</td><td>${st.netAllS >= 0 ? `<span class="g">+${fmt(st.netAllS)} kW</span>` : `<span class="r">${fmt(st.netAllS)} kW</span>`}</td></tr></tbody></table>
   <div class="iss ${st.stable ? 'info' : 'warn'}" style="margin-top:6px">${st.stable ? '<span class="g">✔ Komplett stabil:</span> Alle Module können dauerhaft laufen, auch im Stand ohne Schub. Die Batterie wird nie leer.' : `⚖️ Nicht dauerhaft stabil mit allen Modulen an: ${[st.netAllS < 0 ? `im Stand fehlen ${fmt(-st.netAllS)} kW` : '', st.netAllT < 0 ? `unter Schub fehlen ${fmt(-st.netAllT)} kW` : '', st.harAll > st.harCap + 1e-9 ? `Kabelbaum bräuchte ${fmt(st.harAll)} kW` : ''].filter(Boolean).join(', ')}.${st.needSolar ? (st.needSolar <= st.freeMid ? ` Lösung: ${st.needSolar} ${st.needSolar === 1 ? 'Solarzelle' : 'Solarzellen'} in freie Mid-Slots (je ${fmt(st.solarPer)} kW), Verbraucher abschalten oder „⚖️ Komplett stabil“ beim Optimierer wählen.` : ` Mehr Solarzellen passen nicht (${st.freeMid ? 'nur ' + st.freeMid + ' Mid-Slot frei' : 'kein Mid-Slot frei'}, je Zelle ${fmt(st.solarPer)} kW). Lösung: Verbraucher abschalten oder kleinere Module (z. B. Laser II → Laser I).${st.solarPer < 60 ? ` Hinweis: ${fmt(st.solarPer)} kW je Zelle ist sehr wenig – prüfe den Sonnenabstand oder trage den Wert aus dem Spiel ein.` : ''}`) : ' Lösung: Verbraucher abschalten, größeren Kabelbaum/Energieverstärker oder „⚖️ Komplett stabil“ beim Optimierer wählen.'}`}</div>
-  <div class="sub">Bilanz wie im Spiel: Dynamo × Schub + Solar − (Grundlast + laufende Verbraucher) × (1 + Kabelbaum-Verlust). Dynamo linear zum Schub ist im Spiel bestätigt (50 % Schub = 90 von 180 kW). Im Stand liefert nur die Solarzelle: 120 kW × (1 AU ÷ Abstand)², oder dein im Spiel abgelesener Wert. Überschuss lädt die Batterie, ein Defizit leert sie (Laufzeit = Kapazität ÷ fehlende Leistung, Batterie ${fmt(st.bat)} kWh). Dynamo linear zum Schub und das Abstandsgesetz sind Annahmen: Wiki und Bordbuch sagen nur „weniger Schub, weniger Strom“ und „weiter draußen weniger“.</div></div>
+  <div class="sub">Bilanz wie im Spiel: Dynamo × Schub + Solar − (Grundlast + laufende Verbraucher) × (1 + Kabelbaum-Verlust). Dynamo linear zum Schub ist im Spiel bestätigt (50 % Schub = 90 von 180 kW). Im Stand liefert nur die Solarzelle: 120 kW × (1 AU ÷ Abstand)^0,45 (Spieldaten), oder dein im Spiel abgelesener Wert. Überschuss lädt die Batterie, ein Defizit leert sie (Laufzeit = Kapazität ÷ fehlende Leistung, Batterie ${fmt(st.bat)} kWh). Abbaugebiet setzt den Sonnenabstand auf die Mitte des Gebiets.</div></div>
   <div class="card kpis">${[['Fracht', fmt(st.cargo) + ' m³'], ['Tempo', fmt(st.speed) + ' m/s' + (st.speedAB > st.speed ? ` <span class="rank">(${fmt(st.speedAB)} mit Nachbrenner)</span>` : '')], ['Warp', fmt(st.warp) + ' AU/s'], ['Beschleunigung', fmt(st.acc) + ' m/s²'], ['Schild', fmt(st.shield)], ['Panzerung', fmt(st.armor)], ['Rumpf', fmt(st.hull)], ['Aushalten (Ø EHP)', fmt(Math.round(st.ehp))], ['Schaden', fmt(st.dps) + ' DPS'], ['Abbau', st.mine ? fmt(st.mine) + ' m³/Min' + (st.lst ? ` <span class="rank">Stufe ${st.lst}</span>` : '') : '–'], ['Frachtraum voll in', st.mine ? fmtT(st.fillMin * 60) : '–']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   ${warpCard(h, s, st)}
   ${st.issues.length ? `<div class="card">${st.issues.map(([t, m]) => `<div class="iss ${t}">${t === 'err' ? '✖' : t === 'warn' ? '⚠' : 'ℹ'} ${esc(m)}</div>`).join('')}</div>` : ''}`;
@@ -176,6 +191,7 @@ function shipChange(t) {
     if (k === 'drive') f.drive = v; else if (k === 'har') f.harness = v || harOf(h); else f[k][+i] = v;
     delete f.off[k === 'drive' || k === 'har' ? k : k + i]; s.auto = false; ui.sh.msg = '';
   } else if (d.shrun) { if (t.checked) delete f.off[d.shrun]; else f.off[d.shrun] = true; s.auto = false; }
+  else if (d.shset === 'belt') { const v = parseFloat(t.value); if (v > 0) { s.au = v; s.solarKw = null; if (s.auto && s.role) shOptimize(); } }
   else if (d.shset === 'au') { const v = parseNum(t.value); if (v > 0) s.au = v; if (s.auto && s.role) shOptimize(); }
   else if (d.shset === 'thr') { s.thr = Math.min(100, Math.max(0, +t.value || 0)) / 100; if (s.auto && s.role) shOptimize(); }
   else if (d.shset === 'wAU') { const v = parseNum(t.value); s.wAU = v > 0 ? v : 5; }
