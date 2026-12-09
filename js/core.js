@@ -98,7 +98,11 @@ function nstock(g) {
 /* Σ √(a ÷ (a + k)) für k = 0 … s−1 (Mittelpunktsregel, genau auf < 0,1 % ab a ≥ 4) */
 const sqSum = (a, s) => s > 0 ? 2 * Math.sqrt(a) * (Math.sqrt(a + s - 0.5) - Math.sqrt(a - 0.5)) : 0;
 /* Markttiefe: so viele Stück nimmt der Markt ab Startpreis p0, bis der Preis auf Min. fällt */
+/* Höchstbestand: so voll wird das Lager, dann kauft der Markt nichts mehr (im Spiel abgelesen).
+   Genauer als die Grenze über den Wiki-Mindestpreis (Leiterkabel: Spiel 340 Stück, über Min. nur 328; Schaltkreise 260 statt 226). */
+const HSTOCK = {'Läufe': 200, 'Leiterkabel': 400, 'Schaltkreise': 300, 'Kabelbaum S I': 30};
 function depth(g, p0 = sellEst(g)) {
+  if (HSTOCK[g]) return Math.max(0, HSTOCK[g] - nstock(g));
   if (!MINP[g] || !(p0 > 0)) return Infinity;
   if (p0 <= MINP[g]) return 0;
   const a = nstock(g) + A_OFF;
@@ -147,7 +151,7 @@ function sellFrom(g, p0, q, S) {
   if (S == null || !(S >= 0) || S === N || !qtyOn()) return sellRev(g, p0, q);
   const a = S + A_OFF, p1 = p0 * Math.sqrt((N + A_OFF) / a);
   if (p0 == null || !(q > 0)) return {rev: p0 == null ? null : 0, sold: 0, avg: p1, last: p1};
-  const D = MINP[g] ? (p1 <= MINP[g] ? 0 : a * ((p1 / MINP[g]) ** 2 - 1)) : Infinity, s = Math.min(q, D);
+  const D = HSTOCK[g] ? Math.max(0, HSTOCK[g] - S) : MINP[g] ? (p1 <= MINP[g] ? 0 : a * ((p1 / MINP[g]) ** 2 - 1)) : Infinity, s = Math.min(q, D);
   if (!(s > 0)) return {rev: 0, sold: 0, avg: p1, last: p1};
   const rev = p1 * sqSum(a, s);
   return {rev, sold: s, avg: rev / s, last: p1 * Math.sqrt(a / (a + Math.max(0, s - 1))), first: p1};

@@ -87,3 +87,22 @@ test('selling from a market that is not recovered: Alex in-game check (Läufe, s
   assert.ok(x.nowLast >= 1258 * 0.8 - 1e-6);
   assert.ok(x.nowN + x.rest === 73);
 });
+
+test('Alex in-game check Leiterkabel (09.12.2026): 36 sold, 340 = all the market takes, buying 25 and 36', () => {
+  app.state = app.defaults();
+  const p0 = app.sellEst('Leiterkabel');
+  assert.ok(Math.abs(p0 - 314) < 1);
+  const r36 = app.sellRev('Leiterkabel', p0, 36), all = app.sellRev('Leiterkabel', p0, 1616);
+  assert.ok(Math.abs(r36.rev - 10065) / 10065 < 0.003, String(r36.rev));
+  assert.equal(Math.round(all.sold), 340);
+  assert.ok(Math.abs(all.rev - 60531) / 60531 < 0.003, String(all.rev));
+  /* Schaltkreise: 25 Stück 15.024 Cr, alles = 260 Stück 96.509 Cr */
+  const sp = app.sellEst('Schaltkreise'), s25 = app.sellRev('Schaltkreise', sp, 25), sAll = app.sellRev('Schaltkreise', sp, 672);
+  assert.ok(Math.abs(s25.rev - 15024) / 15024 < 0.003);
+  assert.equal(Math.round(sAll.sold), 260);
+  assert.ok(Math.abs(sAll.rev - 96509) / 96509 < 0.003);
+  /* Läufe: 170 Stück (200 − 30), gemessen 123.197 Cr */
+  const l = app.sellRev('Läufe', 1258, 500);
+  assert.equal(Math.round(l.sold), 170);
+  assert.ok(Math.abs(l.rev - 123197) / 123197 < 0.003);
+});
