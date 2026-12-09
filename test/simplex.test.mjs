@@ -60,7 +60,7 @@ test('planInv: total is the gross sales minus fees', () => {
   assert.ok(Math.abs(p.total - (p.gross - p.fees)) < 1e-6);
 });
 
-test('planInv with a time value: infinite = sell everything, options trade time for profit', () => {
+test('planInv: infinite time value or depth 0 = sell everything; stages go from simple processing to end products', () => {
   app.state = app.defaults();
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
   app.state.inv = {Eisen: 3000, Nickel: 800, Silizium: 1200, Aluminium: 300, Kohlenstoff: 400};
@@ -69,10 +69,15 @@ test('planInv with a time value: infinite = sell everything, options trade time 
   assert.equal(none.time, 0);
   assert.ok(Math.abs(none.total - none.base) < 1e-6);
   assert.ok(max.total >= none.total);
+  assert.equal(app.planInv(0, 0).plan.length, 0);
+  const one = app.planInv(0, 1);
+  for (const p of one.plan) assert.ok(p.r.ing.every(i => app.state.inv[i.good] > 0), 'depth 1 uses only inventory goods');
   const os = app.invOptions();
   assert.ok(os.length >= 2 && os.length <= 6);
   assert.equal(os[0].plan.length, 0);
   for (let i = 1; i < os.length; i++) {
+    assert.ok(os[i].depth > os[i - 1].depth, 'deeper processing');
+    assert.ok(os[i].planDepth <= os[i].depth);
     assert.ok(os[i].time > os[i - 1].time, 'more time');
     assert.ok(os[i].total > os[i - 1].total, 'more profit');
   }

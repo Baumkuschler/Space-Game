@@ -164,7 +164,7 @@ function shipClick(a, t) {
   else if (a === 'shStd') { state.fits[h.id] = stdFit(h); s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shList') ui.sh.list = !ui.sh.list;
-  else if (a === 'shMake') { ui.target = t.dataset.id; ui.tab = 'make'; try { localStorage.setItem('sg_tab', ui.tab); } catch (e) {} }
+  else if (a === 'shMake') { ui.target = t.dataset.id; ui.tab = 'make'; try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {} }
   save(); render();
   if (a === 'shList' && ui.sh.list) { const el = document.getElementById('sh-list'); if (el) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
   if (a === 'shMake') window.scrollTo(0, 0);

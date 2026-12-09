@@ -145,12 +145,22 @@ function recCost(r, st, seen, g = r.out) {
   const w = os.map((x, i) => x.qty * (byVal ? pr[i] : 1)), sw = w.reduce((a, b) => a + b, 0);
   return sw > 0 ? tot * w[os.indexOf(o)] / sw / o.qty : null;
 }
-function recRows() {
-  return RECS().filter(r => !r.outs && recOk(r)).map(r => {
-    const cost = recCost(r, ui.hst, [r.out]), sell = best(r.out, ui.hst, "sell");
+/* Rechenart der Rezepttabelle: 'step' = nur dieser Schritt (Zutaten zum Kaufpreis bzw. nach Zutaten-Quelle),
+   'chain' = ganze Kette: alle Vorprodukte selbst hergestellt, nur die Grundstoffe gekauft; Zeit und Gebühren aller Schritte */
+ui.mk = {calc: 'step', maxIng: 0};
+function chainOf(r) {
+  const a = newAcc();
+  for (const i of r.ing) expand(i.good, i.qty, [r.out], a);
+  const n = outPerPass(r), rv = valueOf(a.raw, 'buy');
+  return {a, n, cost: rv.miss.length ? null : (rv.s + a.fee + (r.fee || 0)) / n, secs: (a.secs + r.secs) / n, steps: Object.keys(a.made).length + 1, miss: rv.miss};
+}
+function recRows(calc = 'step') {
+  return RECS().filter(r => !r.outs && recOk(r) && (!ui.mk.maxIng || r.ing.length <= ui.mk.maxIng)).map(r => {
+    const ch = calc === 'chain' ? chainOf(r) : null, n = outPerPass(r);
+    const cost = ch ? ch.cost : recCost(r, ui.hst, [r.out]), sell = best(r.out, ui.hst, "sell"), secs = ch ? ch.secs : n > 0 ? r.secs / n : null;
     const profit = cost != null && sell != null ? sell - cost : null;
-    return {r, g:G(r.out), cost, sell, profit, pct: profit != null && cost > 0 ? profit / cost * 100 : null,
-      perHour: profit != null && r.secs > 0 ? profit * outPerPass(r) * 3600 / r.secs : null};
+    return {r, g:G(r.out), ch, cost, sell, profit, secs, pct: profit != null && cost > 0 ? profit / cost * 100 : null,
+      perHour: profit != null && secs > 0 ? profit * 3600 / secs : null};
   }).filter(x => x.g);
 }
 /* ---- Schmelzrezepte mit mehreren Outputs: Gesamtwert aller Produkte vs. Erz direkt verkaufen ---- */
@@ -176,10 +186,14 @@ function smeltTable() {
   return `<h2>Schmelzrezepte (mehrere Produkte)</h2><div class="sub">Je Durchgang. Mehrwert = Wert aller Produkte minus Gebühr minus Erlös, den du beim direkten Erzverkauf hättest. Netto = Produktwert minus Gebühr und Zutatenkosten (Erz: Marktpreis oder 0 bei „selbst abbauen“).</div><div class="tw"><table style="min-width:900px"><thead><tr><th>Rezept</th><th>Ergebnisse (Wert)</th><th>Wert Produkte</th><th>Erz direkt verkaufen</th><th>Mehrwert Einschmelzen</th><th>Netto/Durchgang</th><th>Netto/Std</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function renderMake() {
-  const rows = recRows();
+  const chain = ui.mk.calc === 'chain', rows = recRows(ui.mk.calc), nm = g => esc(G(g)?.name || g);
   const ings = [...new Set(RECS().flatMap(r => r.ing.map(i => i.good)))].map(G).filter(Boolean);
   const cols = [
-    {k:"n", l:"Rezept", v:x => x.g.name, f:x => esc(x.r.label || x.g.name) + ` <span class="rank">${esc(x.r.where)}, ${x.r.secs} s, ${outPerPass(x.r)} Stk./Durchg.${x.r.fee ? ', Gebühr ' + money(x.r.fee) : ''}</span>`},
+    {k:"n", l:"Rezept", v:x => x.g.name, f:x => esc(x.r.label || x.g.name) + ` <span class="rank">${esc(x.r.where)}, ${x.r.secs} s, ${outPerPass(x.r)} Stk./Durchg.${x.r.fee ? ', Gebühr ' + money(x.r.fee) : ''}</span>`
+      + (x.ch ? `<br><span class="rank">${x.ch.steps === 1 ? 'nur dieser Schritt' : `Kette ${fmt(x.ch.steps)} Schritte: ${Object.keys(x.ch.a.made).map(nm).join(' → ')} → ${esc(x.g.name)}`} · kaufen je Stück: ${Object.entries(x.ch.a.raw).map(([g, q]) => fmt(Math.round(q / x.ch.n * 100) / 100) + '× ' + nm(g)).join(', ')}</span>`
+        : `<br><span class="rank">${x.r.ing.map(i => fmt(i.qty) + '× ' + nm(i.good)).join(', ')}</span>`)},
+    {k:"ing", l:"Zutaten", v:x => x.r.ing.length, f:x => fmt(x.r.ing.length) + (x.ch ? `<br><span class="rank">${fmt(x.ch.steps)} Schritt${x.ch.steps > 1 ? 'e' : ''}</span>` : '')},
+    {k:"secs", l:chain ? "Zeit/Stück (Kette)" : "Zeit/Stück", v:x => x.secs, f:x => x.secs == null ? '–' : fmtT(x.secs)},
     {k:"cost", l:"Herstellungskosten", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)},
     {k:"sell", l:"Verkaufspreis", v:x => x.sell, f:x => x.sell == null ? `<span class="u">unbekannt</span>` : money(x.sell)},
     {k:"profit", l:"Gewinn/Stück", v:x => x.profit, f:x => gain(x.profit, " Cr")},
@@ -187,7 +201,10 @@ function renderMake() {
     {k:"perHour", l:"Gewinn/Std", v:x => x.perHour, f:x => gain(x.perHour, " Cr")},
     {k:"be", l:"Break-even", v:x => x.cost, f:x => x.cost == null ? `<span class="u">unbekannt</span>` : money(x.cost)}
   ];
-  return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label>${ySel()}</div>
+  return analysis() + `<div class="card"><div class="row">${tierBar()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label>${ySel()}
+  <label>Rechnung<select data-mk="calc"><option value="step"${chain ? '' : ' selected'}>Nur dieser Schritt (Zutaten kaufen)</option><option value="chain"${chain ? ' selected' : ''}>Ganze Kette (Vorprodukte selbst herstellen)</option></select></label>
+  <label>Rezepte<select data-mk="maxIng"><option value="0">Alle</option>${[1, 2, 3].map(n => `<option value="${n}"${ui.mk.maxIng === n ? ' selected' : ''}>Einfach: höchstens ${n} Zutat${n > 1 ? 'en' : ''}</option>`).join('')}</select></label></div>
+  <div class="sub">${chain ? '<b>Ganze Kette:</b> Alle Vorprodukte stellst du selbst her, gekauft werden nur die Grundstoffe (Metalle, Gase usw. aus der Schmelze). Kosten = Grundstoffe + alle Gebühren, Zeit = alle Schritte nacheinander auf einem Platz. Das Erzschmelzen selbst ist nicht enthalten, weil es mehrere Produkte gleichzeitig liefert (siehe Schmelzrezepte unten).' : '<b>Nur dieser Schritt:</b> Zutaten werden gekauft (oder nach „Zutaten-Quelle“), Zeit = nur dieser Schritt. Vorprodukte und deren Herstellzeit sind <i>nicht</i> enthalten. Für die volle Kette oben „Rechnung: Ganze Kette“ wählen.'} Gewinn/Std = Gewinn je Stück ÷ Zeit je Stück, ein Platz durchgehend belegt.</div>
   <div class="sub">Gerechnet wird überall gleich: Zutaten zum <b>Kaufpreis</b> (eingetragen, sonst ${fmt(buyPct())} % vom Grundpreis), Ergebnisse zum <b>Verkaufspreis</b> (eingetragen, sonst ${fmt(sellPct().pct)} %).</div>
   <details class="fold sub-fold"${ui.open?.src ? ' open' : ''} data-fold="src"><summary><b>Zutaten-Quelle je Ware</b> <span class="rank">${(() => { const n = ings.filter(g => (state.mode[g.id] || 'buy') !== 'buy').length; return n ? fmt(n) + ' abweichend von „Kaufen“' : 'alle: Kaufen zum Kaufpreis'; })()} · aufklappen zum Ändern</span></summary><div class="sub">„Selbst abbauen“ = 0 Cr, „Herstellen“ = über das günstigste Rezept.</div>
   <div class="row srcgrid">${ings.map(g => `<label>${esc(g.name)}<select data-mode="${g.id}">

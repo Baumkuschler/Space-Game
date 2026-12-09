@@ -21,7 +21,7 @@ function gsGo(t) {
   else if (k === 'mod') { ui.tab = 'ship'; ui.sh.q = id; ui.sh.slot = ''; ui.sh.db = true; }
   else if (k === 'good') { ui.tab = 'prices'; ui.q = id.toLowerCase(); }
   else { ui.tab = 'crs'; ui.crs.q = id; }
-  try { localStorage.setItem('sg_tab', ui.tab); } catch (e) {}
+  try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {}
   const g = document.getElementById('gq'); g.value = ''; gsShow('');
   save(); render(); window.scrollTo(0, 0);
   if (k === 'mod') { const el = document.getElementById('sh-db'); if (el) el.scrollIntoView({block: 'start'}); }
@@ -82,7 +82,7 @@ function download() {
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab],[data-sort],[data-act]");
   if (!t) return;
-  if (t.dataset.tab) { ui.tab = t.dataset.tab; try { localStorage.setItem('sg_tab', ui.tab); } catch (e) {} render(); return; }
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {} render(); return; }
   if (t.dataset.sort) {
     const [key, k] = t.dataset.sort.split(":"), s = ui.sort[key];
     if (s.k === k) s.d = -s.d; else { s.k = k; s.d = -1; }
@@ -104,7 +104,7 @@ document.addEventListener("click", e => {
   if (a === 'download') { download(); return; }
   if (a === 'calib') { calib(); return; }
   if (a === 'calDel') { delete state.nstock[t.dataset.id]; save(); render(); return; }
-  if (a === 'invOpt') { const i = +t.dataset.i, os = invOptCached(); if (os[i]) { ui.inv.lam = os[i].lam; invRefresh(); } return; }
+  if (a === 'invOpt') { const i = +t.dataset.i, os = invOptCached(); if (os[i]) { ui.inv.dep = os[i].depth; invRefresh(); } return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
   if (a === "crsSel") { ui.crsSel = ui.crsSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('crs-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
   if (a === "addGood") {
@@ -190,6 +190,7 @@ document.addEventListener("change", e => {
   if (d.crs !== undefined) { ui.crs[d.crs] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; render(); return; }
+  if (d.mk !== undefined) { ui.mk[d.mk] = d.mk === 'maxIng' ? +t.value : t.value; render(); return; }
   if (d.pf !== undefined) { ui.pf[d.pf] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }
   if (d.price) {
