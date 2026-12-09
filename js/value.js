@@ -11,7 +11,7 @@ function valueInv(inv) {
     for (const s of sts) {
       /* eigener Verkaufspreis im Bestand gilt überall, sonst Eintrag der Station, sonst Schätzung */
       const own = state.prices[g + '|' + s.id], base = state.base && state.base[g] > 0 ? state.base[g] : null, ownOk = base != null || (!!own && num(own.sell) && own.sell > 0);
-      const p0 = base ?? price(g, s.id, 'sell'), r = sellRev(g, p0, q);
+      const p0 = base ?? price(g, s.id, 'sell'), r = sellRev(g, p0, q, base == null ? s.id : undefined);
       per[s.id] = {p0, est: !ownOk, rev: r.rev, avg: r.avg, sold: r.sold};
       if (r.rev == null) s.missing++; else { s.total += r.rev; if (!ownOk) s.est += r.rev; }
     }

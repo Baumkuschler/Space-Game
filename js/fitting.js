@@ -5,13 +5,14 @@
    hull = Struktur (Rumpf), armor = Ablator (Panzerung), spd = Rumpf-Geschwindigkeit (zum Antriebstempo addiert),
    base = Grundlast in kW (dauernd), harness = Kabelbaum-Größe, tank = Treibstofftank (E).
    dyn = Dynamo-Faktor des Rumpfs: Weasel 1,4 (Wiki und im Spiel: Antrieb I liefert 168 statt 120 kW), Armadillo 1 (im Spiel: Antrieb II 180 kW),
-   GX3 1 (im Spiel: Antrieb I 120 kW), bei den übrigen Schiffen 1 (Annahme, im UI markiert). dynOk = im Spiel bestätigt. */
+   GX3 1 (im Spiel: Antrieb I 120 kW); Matsushima 1, Moskva 1,8 und Märzbach 1 laut Spieldaten (catalog.js). dynOk = im Spiel bestätigt.
+   yieldPct = Abbau-Bonus des Rumpfs (Spieldaten: Armadillo +25 %), addiert sich mit Abbauverstärkern. */
 const HULLS = [
   {id:'Matsushima', role:'Starter', price:43400, cargo:121, hi:2, mid:2, lo:2, cpu:38, net:78, hull:1300, armor:1300, spd:0, turn:14, tank:100, base:8, harness:'S', dyn:1, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
   {id:'Weasel', role:'Allrounder', price:120000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:175, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, dynOk:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
-  {id:'Moskva', role:'Kampf', price:350000, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:228, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1, from:'Procyon', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
+  {id:'Moskva', role:'Kampf', price:350000, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:228, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1.8, from:'Procyon', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
   {id:'GX3', role:'Transport', price:350000, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:150, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, dynOk:true, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
-  {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, from:'40 Eridani B', note:'Wiki: Bonus auf jede Ausbeute (Höhe nicht angegeben, nicht eingerechnet)', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
+  {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, yieldPct:25, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
   {id:'Märzbach', role:'Luxus', price:7800000, cargo:60, hi:2, mid:3, lo:3, cpu:104, net:156, hull:1600, armor:1600, spd:60, turn:22, tank:120, base:12, harness:'M', dyn:1, from:'Procyon (Bau)', std:{drive:'Antrieb II', harness:'Kabelbaum M I', hi:[], mid:[], lo:['Batterie I']}}
 ];
 /* Frachtraum der Schiffe (m³) für den Handel-Tab */
@@ -26,7 +27,8 @@ const SHIPS = HULLS.map(h => [h.id, h.cargo]);
    smelt, dmgPct (alle Waffen), xI/xB/xA (Schaden % der Art, Takt dabei 8 % langsamer), minePct,
    tempo (m/s), acc (m/s²), warp (AU/s), dyn (kW Dynamo bei Vollschub, linear mit dem Schub – im Spiel bestätigt: 50 % Schub = 90 von 180 kW),
    fuel (E/s Treibstoff bei Vollschub), wf0 + wfA (Treibstoff je Warp: Grundwert + je AU), ws0 + wsA (Warp-Socket-Verschleiß % je Warp: Grundwert + je AU);
-   fuel/wf/ws aus dem Spiel (Energie-&-Treibstoff-Fenster, Weasel mit Antrieb I, Armadillo mit Antrieb II); Sprungantrieb I noch ohne Werte, size/cap/loss (Kabelbaum). Module ohne eingerechnete Wirkung haben fx=0. */
+   fuel/wf/ws aus dem Spiel (Energie-&-Treibstoff-Fenster, Weasel mit Antrieb I, Armadillo mit Antrieb II); Sprungantrieb I laut Spieldaten,
+   jw = Verschleiß des Sprung-Sockets je Sprung (%), size/cap/loss (Kabelbaum). Module ohne eingerechnete Wirkung haben fx=0. */
 const MODS_TXT = `AM-Raketenwerfer I|hi|18|20|0|-|dps=95;dt=A;rng=10000
 Ionenkanone I|hi|15|35|60|F|dps=95;dt=I;rng=5000
 Langrohr-Ionenkanone|hi|18|45|110|F|dps=95;dt=I;rng=9000
@@ -90,7 +92,7 @@ Kabelbaum L I|har|6|8|0|-|size=L;cap=375;loss=8
 Kabelbaum L II|har|9|11|0|-|size=L;cap=470;loss=5
 Antrieb I|drive|5|10|0|-|tempo=110;acc=10;warp=2;dyn=120;fuel=0.02;wf0=1.5;wfA=3;ws0=2;wsA=1.5
 Antrieb II|drive|8|18|0|-|tempo=150;acc=14;warp=3;dyn=180;fuel=0.022;wf0=1.5;wfA=2.5;ws0=1.5;wsA=1
-Sprungantrieb I|drive|45|90|0|-|tempo=120;acc=10;warp=3;dyn=200`;
+Sprungantrieb I|drive|45|90|0|-|tempo=120;acc=10;warp=3;dyn=200;fuel=0.03;wf0=2;wfA=3;ws0=1.5;wsA=1.2;jw=20`;
 /* Teure Sondermodule, die „Nur kaufbare Stufe-I-Module“ ebenfalls ausschließt (Grundpreis > 150.000 Cr) */
 const PRICEY = new Set(['Langrohr-Ionenkanone', 'Deflektor-Nachlader', 'Sprungantrieb I']);
 const MODS = MODS_TXT.trim().split('\n').map(l => {
@@ -101,7 +103,7 @@ const MODS = MODS_TXT.trim().split('\n').map(l => {
 });
 const MOD = Object.fromEntries(MODS.map(m => [m.n, m]));
 /* je Modul die aufsummierbaren Zahlenwerte (für eine schnelle Bilanz im Optimierer) */
-MODS.forEach(m => { m.ent = Object.entries(m).filter(([k, v]) => typeof v === 'number' && v && !['kw', 'tier', 'dps', 'mine', 'cyc', 'lst', 'rng', 'tempo', 'acc', 'warp', 'dyn', 'cap', 'loss'].includes(k)); });
+MODS.forEach(m => { m.ent = Object.entries(m).filter(([k, v]) => typeof v === 'number' && v && !['kw', 'tier', 'dps', 'mine', 'cyc', 'lst', 'rng', 'tempo', 'acc', 'warp', 'dyn', 'cap', 'loss', 'fuel', 'wf0', 'wfA', 'ws0', 'wsA', 'jw'].includes(k)); });
 const SLOTS = [['hi', 'High'], ['mid', 'Mid'], ['lo', 'Low']];
 const DT = {I:'Ionen', B:'Ballistik', A:'Antimaterie'};
 const USE = {D:'dauernd', A:'aktiv', F:'beim Feuern', M:'beim Abbauen', S:'beim Schmelzen'};
@@ -125,11 +127,12 @@ function cleanFit(h, f) {
 const slotList = f => [...SLOTS.flatMap(([k]) => f[k].map((n, i) => ({k: k + i, m: MOD[n]}))), {k:'drive', m:MOD[f.drive]}, {k:'har', m:MOD[f.harness]}].filter(x => x.m);
 /* Verbraucher läuft? D immer, sonst Schalter „Modul läuft“ (Standard: an) */
 const isOn = (f, x) => x.m.use === 'D' || !(f.off || {})[x.k];
-/* Live-Bilanz eines Fittings. au = Sonnenabstand (Solarleistung fällt mit 1/AU², Annahme) */
 /* Umgebung für die Strombilanz: Sonnenabstand (AU), Schub (0..1) und optional der im Spiel abgelesene Solarwert je Zelle (kW) */
 const envOf = a => a && typeof a === 'object' ? a : {au: a ?? 1};
-/* Solarleistung je Solarzelle I: im Spiel abgelesen, sonst 120 kW × (1 AU ÷ Abstand)² (Abstandsgesetz, Annahme: Wiki sagt nur „weiter draußen weniger“) */
-const solarPer = env => env.solarKw > 0 ? env.solarKw : 120 / Math.max(0.05, env.au || 1) ** 2;
+/* Solarleistung je Solarzelle I: im Spiel abgelesen, sonst 120 kW × (1 AU ÷ Abstand)^0,45 (Spieldaten solarFalloff = 0,45;
+   passt zu Alex' Messung 104 kW im Silikatgürtel von tau Ceti, 1,3–1,55 AU → 1,37 AU) */
+const solarAt = au => 120 / Math.max(0.05, au || 1) ** SOLAR_EXP;
+const solarPer = env => env.solarKw > 0 ? env.solarKw : solarAt(env.au);
 function fitStats(h, f, au = 1, full = true) {
   const env = envOf(au), thr = Math.min(1, Math.max(0, env.thr ?? 1));
   const sl = slotList(f), S = {};
@@ -174,7 +177,7 @@ function fitStats(h, f, au = 1, full = true) {
   const ehp = shield / ps + armor / pa + hull;
   const dps = sl.filter(x => x.m.dps).reduce((s, x) => s + x.m.dps * (1 + (sum('dmgPct') + sum('x' + x.m.dt)) / 100) / (1 + 0.8 * sum('x' + x.m.dt) / 100), 0);
   const lasers = sl.filter(x => x.m.mine);
-  const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * (1 + sum('minePct') / 100);
+  const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * (1 + (sum('minePct') + (h.yieldPct || 0)) / 100);
   const lst = Math.max(0, ...lasers.map(x => x.m.lst));
   const solarN = sl.filter(x => x.m.solar).length;
   const errs = !drive || !har || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
@@ -190,7 +193,7 @@ function fitStats(h, f, au = 1, full = true) {
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
     cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
-    fuelFull: drive?.fuel ?? null, fuelNow, wf0: drive?.wf0 ?? null, wfA, ws0: drive?.ws0 ?? null, wsA: drive?.wsA ?? null, warpRange,
+    fuelFull: drive?.fuel ?? null, fuelNow, wf0: drive?.wf0 ?? null, wfA, ws0: drive?.ws0 ?? null, wsA: drive?.wsA ?? null, jw: drive?.jw ?? null, warpRange,
     fillMin: mine > 0 ? cargo / mine : Infinity, issues, ok: !errs};
 }
 

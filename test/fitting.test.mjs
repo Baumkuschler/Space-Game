@@ -69,11 +69,27 @@ test('power balance: dynamo only under thrust, solar in both, battery runtime', 
   assert.equal(app.fitStats(h, g).ok, false);
 });
 
-test('Weasel dynamo gives 168 kW with Antrieb I, Dynamo-Regler adds 15 %, solar falls with 1/AU²', () => {
+test('Weasel dynamo gives 168 kW with Antrieb I, Dynamo-Regler adds 15 %, solar falls with AU^0.45', () => {
   const h = H('Weasel');
   close(app.fitStats(h, fit(h, {})).dynamo, 168);
   close(app.fitStats(h, fit(h, {lo: ['Dynamo-Regler', null, null]})).dynamo, 168 * 1.15);
-  close(app.fitStats(h, fit(h, {mid: ['Solarzelle I', null, null]}), 2).solar, 30);
+  close(app.fitStats(h, fit(h, {mid: ['Solarzelle I', null, null]}), 2).solar, 120 / 2 ** 0.45);
+});
+
+test('game data: solar falloff matches the in-game 104 kW in the tau Ceti silicate belt', () => {
+  const au = (120 / 104) ** (1 / 0.45);
+  const belt = app.SYSINFO.tau.belts.find(b => b.ore === 'Silikatgestein');
+  assert.ok(au >= belt.min && au <= belt.max, String(au));
+});
+
+test('game data: hull dynamo factors, Armadillo mining bonus, Sprungantrieb', () => {
+  assert.equal(H('Moskva').dyn, 1.8);
+  close(app.fitStats(H('Moskva'), fit(H('Moskva'), {})).dynamo, 216);
+  const a = H('Armadillo'), f = fit(a, {hi: ['Bergbaulaser I', null, null]});
+  close(app.fitStats(a, f).mine, 30 * 1.25);
+  close(app.fitStats(a, {...f, lo: ['Abbauverstärker', null]}).mine, 30 * 1.35);
+  const w = H('Weasel'), j = app.fitStats(w, fit(w, {drive: 'Sprungantrieb I'}));
+  close(j.dynamo, 280); assert.equal(j.jw, 20); assert.equal(j.wf0 + j.wfA, 5); close(j.ws0 + j.wsA, 2.7);
 });
 
 test('Nachbrenner counts under thrust only', () => {
@@ -176,7 +192,7 @@ test('dynamo scales with throttle, solar uses the in-game value when given', () 
   close(a.netT, 60 + 240 - (12 + 280) * 1.05);
   const b = app.fitStats(h, f, {au: 1, solarKw: 95});
   close(b.solar, 190);
-  close(app.fitStats(h, f, {au: 2}).solar, 60);
+  close(app.fitStats(h, f, {au: 2}).solar, 240 / 2 ** 0.45);
 });
 
 test('stable = everything on, standing and under thrust, with enough harness', () => {

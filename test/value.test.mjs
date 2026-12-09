@@ -5,12 +5,15 @@ import {load} from './load.mjs';
 const app = load();
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
 
-test('inventory value: estimated sell price with quantity drop, same at every station without entries', () => {
+test('inventory value: estimated sell price with quantity drop, same at stations without markup', () => {
   app.state = app.defaults();
   const V = app.valueInv({Eisen: 100, Nickel: 50});
   assert.equal(V.items.length, 2);
   const want = app.sellRev('Eisen', app.sellEst('Eisen'), 100).rev + app.sellRev('Nickel', app.sellEst('Nickel'), 50).rev;
-  for (const s of V.stations) { close(s.total, want); close(s.est, want); }
+  for (const s of V.stations.filter(s => s.id === 'tau' || s.id === 'eri40')) { close(s.total, want); close(s.est, want); }
+  /* epsilon Eridani zahlt laut Spieldaten +82,8 % auf Eisen und Nickel, die Markttiefe bleibt gleich */
+  const eps = V.stations.find(s => s.id === 'epseri');
+  close(eps.total, want * 1.828, 1e-3);
   assert.ok(V.mix >= want - 1e-6);
   assert.ok(V.items.every(x => Object.values(x.per).every(p => p.est)));
 });
@@ -18,8 +21,8 @@ test('inventory value: estimated sell price with quantity drop, same at every st
 test('inventory value: own sell price wins, best station and per-item mix', () => {
   app.state = app.defaults();
   const now = Date.now(), [a, b] = app.state.stations.map(s => s.id);
-  app.state.prices['Eisen|' + a] = {sell: app.REF.Eisen * 1.2, ts: now};
-  app.state.prices['Nickel|' + b] = {sell: app.REF.Nickel * 1.2, ts: now};
+  app.state.prices['Eisen|' + a] = {sell: app.REF.Eisen * 2, ts: now};
+  app.state.prices['Nickel|' + b] = {sell: app.REF.Nickel * 2, ts: now};
   const V = app.valueInv({Eisen: 1000, Nickel: 10});
   const eisen = V.items.find(x => x.g === 'Eisen'), nickel = V.items.find(x => x.g === 'Nickel');
   assert.equal(eisen.best, a); assert.equal(eisen.per[a].est, false); assert.equal(eisen.per[b].est, true);
@@ -28,7 +31,7 @@ test('inventory value: own sell price wins, best station and per-item mix', () =
   assert.ok(V.mix >= eisen.per[a].rev + nickel.per[b].rev - 1e-6);
   assert.equal(nickel.split.at[b], 10);
   assert.ok(V.mix >= V.best.total);
-  close(eisen.per[a].rev, app.sellRev('Eisen', app.REF.Eisen * 1.2, 1000).rev);
+  close(eisen.per[a].rev, app.sellRev('Eisen', app.REF.Eisen * 2, 1000).rev);
 });
 
 test('inventory value ignores unknown goods and zero quantities', () => {
@@ -39,7 +42,7 @@ test('inventory value ignores unknown goods and zero quantities', () => {
 
 test('large amounts are split across stations because each market has its own stock', () => {
   app.state = app.defaults();
-  const V = app.valueInv({Eisen: 600});
+  const V = app.valueInv({Silizium: 600});
   const x = V.items[0];
   assert.ok(Object.keys(x.split.at).length > 1);
   assert.equal(Object.values(x.split.at).reduce((a, b) => a + b, 0), 600);
