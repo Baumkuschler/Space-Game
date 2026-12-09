@@ -24,15 +24,12 @@ from the jsDelivr CDN the first time you read a screenshot. Everything else work
 
 | Tab | What it shows |
 | --- | --- |
-| **Handel** | Trade routes between stations: buy here, sell there, profit per cargo load (and per minute if you enter travel times). |
 | **Schiffe & Fitting** | All six ships and 64 modules from the fan wiki. Fit a ship slot by slot with a live check of CPU, Netz, Kabelbaum and the power balance (under thrust and standing still, with battery runtime), or let the optimizer find the best fit for a role (hauler, miner, combat, allrounder) with preference toggles. Shows module costs (buy vs. build) and a shopping/build list. |
-| **Herstellen** | Yield switch (refinery 90 %, on-board smelter 70 %, full 100 %, shared with Cr/s and Inventar-Planer). Profit per recipe and per hour, multi-output smelting recipes, and a full chain analysis for one product: sell raw, make part of the chain, make it all, or buy inputs. |
-| **Cr/s** | Credits per second for each recipe, with a breakdown of the whole production chain. |
-| **Inventar-Planer** | Enter your inventory (or read it from a screenshot) and get the most valuable production plan, solved as a linear program. |
-| **Verkaufswert** | Paste an inventory screenshot (Strg+V) and get its total sell value: per station (with price drop for large amounts), best station, and a split across stations; estimated prices are marked ≈. |
-| **Preise** | Buy and sell prices per good and station. Prices older than 24 hours are highlighted. Can read prices from a market screenshot (OCR). |
-| **Empfehlung** | Top 5 trade routes, crafting recipes and smelting recipes. |
-| **Daten** | Goods, stations, recipes, settings, JSON export/import and reset. |
+| **Mein Inventar** | One inventory (paste a screenshot with Strg+V or type it in) with two views. **Verkaufen**: total sell value per system, how much to sell at once (loss limit), selling in portions with waiting, and the current market stock. **Verarbeiten**: the most valuable production plan for your stock, solved as a linear program, from "sell now" to "up to the final product", with parallel slots and the fees you need up front. |
+| **Herstellen** | Every recipe with the measured market formula: profit of the first piece, the best quantity per market visit (selling lowers the price, buying ingredients raises it, the market stops when it is full), profit for that quantity, time with all slots of the facility, and profit per hour. Three ways to count: buy the ingredients, ingredients from your own stock, or the whole chain. Click a recipe for its production tree and a per-piece strategy comparison. Multi-output smelting recipes below. |
+| **Markt & Preise** | The market model (sell 85 %, buy 115 % of the base price at normal stock, quantity discount, normal stock per good) and buy/sell prices per good and station. Prices older than 24 hours are highlighted. Can read prices from a market screenshot (OCR). |
+| **Handel** | Trade routes between stations: buy here, sell there, best quantity per trip, profit per trip (and per minute if you enter travel times). |
+| **Daten** | Backup as a file, JSON export/import, price import, reset. |
 
 When you have not entered a price, the app falls back to the wiki's base price (`REF` in the code).
 

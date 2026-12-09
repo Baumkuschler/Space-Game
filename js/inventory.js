@@ -1,4 +1,4 @@
-/* Tab Inventar-Planer: Simplex, Produktionsplan, Inventar-OCR */
+/* Tab Mein Inventar: Bestand, Verarbeiten (Simplex, Produktionsplan), Inventar-OCR */
 "use strict";
 /* ---- Inventar-Planer: maximaler Gewinn aus dem Bestand (lineare Optimierung + ganzzahlige Durchgänge) ---- */
 const ALIAS = {'Kohlenstoff-Chondrit': 'Kohlenstoff-Erz', 'Helium-3-Eis': 'Helium-3-Erz', 'Großes Schrottteil': 'Große Schrottteile'};
@@ -406,7 +406,7 @@ async function gridCropParse(rgba, W, H, ocr, log) {
   return rows;
 }
 
-/* Inventar-Screenshot lesen: liefert {rows: [{good, qty, note}], text}. Wird vom Inventar-Planer und vom Verkaufswert-Tab genutzt. */
+/* Inventar-Screenshot lesen: liefert {rows: [{good, qty, note}], text}. Wird von Mein Inventar genutzt. */
 async function invOcrRead(blob, statusId) {
   invLog('Strg+V erkannt: Bild ' + (blob.type || '?') + ', ' + Math.round(blob.size / 1024) + ' KB');
   const {c, f, w, h} = await prepImage(blob);
@@ -458,7 +458,7 @@ async function runInvOcr(blob) {
     ui.invRaw = text; ui.invBusy = false;
     const ok = rows.filter(r => r.qty > 0), bad = rows.filter(r => !(r.qty > 0));
     if (ok.length) {
-      state.inv = {}; ui.invNote = {};
+      state.inv = {}; ui.invNote = {}; (ui.open ||= {}).bestand = false;
       ok.forEach(r => { state.inv[r.good] = (state.inv[r.good] || 0) + r.qty; if (r.note) ui.invNote[r.good] = r.note; });
       ui.invMsg = bad.length ? 'Menge nicht lesbar bei: ' + bad.map(r => G(r.good)?.name || r.good).join(', ') + ' \u2013 bitte unten eintragen.' : '';
       save(); render();
@@ -471,8 +471,8 @@ async function runInvOcr(blob) {
   }
 }
 function invAdd() {
-  const g = document.getElementById('inv-add-good').value, q = Math.round(parseNum(document.getElementById('inv-add-qty').value) || 0);
-  if (!g || q <= 0) return toast('Bitte Ware und Menge angeben.');
+  const t = document.getElementById('inv-add-good').value.trim().toLowerCase(), m = state.goods.find(x => x.name.toLowerCase() === t || x.id.toLowerCase() === t), g = m ? m.id : '', q = Math.round(parseNum(document.getElementById('inv-add-qty').value) || 0);
+  if (!g || q <= 0) return toast(t && !m ? 'Diese Ware kenne ich nicht. Bitte aus der Liste w\u00e4hlen.' : 'Bitte Ware und Menge angeben.');
   state.inv[g] = (state.inv[g] || 0) + q; save(); render();
 }
 function invEdit(t) {
@@ -486,18 +486,25 @@ function invEdit(t) {
 const invPriceIn = (g, p) => `<input inputmode="decimal" style="width:110px" data-base="${esc(g)}" value="${state.base[g] ? String(state.base[g]).replace('.', ',') : ''}" placeholder="${p == null ? '\u2013' : fmt(p)}">`;
 const FAC = [['Fabrik', '\ud83c\udfed Fabrik'], ['Raffinerie', '\ud83d\udd25 Raffinerie'], ['Schmelze an Bord', '\ud83d\ude80 Schmelze an Bord'], ['Labor', '\ud83d\udd2c Labor']];
 const cnt = x => x > 1e-9 ? fmt(x) : '<span class="u">\u2013</span>';
+ui.invView = (() => { try { return localStorage.getItem('sg_invview') || 'sell'; } catch (e) { return 'sell'; } })();
 function renderInv() {
   if (ui.tab !== 'inv') return '';
   state.inv = state.inv || {}; state.base = state.base || {};
-  const gs = [...state.goods].sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">\ud83d\udccb Inventar-Screenshot hier mit Strg + V einf\u00fcgen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und sofort berechnet. Die Texterkennung braucht Internet und l\u00e4uft nur in der lokal ge\u00f6ffneten Datei.</span></div>`;
-  if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen\u2026</div>`;
+  const gs = [...state.goods].sort((a, b) => a.name.localeCompare(b.name, 'de')), view = ui.invView === 'make' ? 'make' : 'sell';
+  let h = `<div class="card" id="inv-zone" tabindex="0" style="border-style:dashed;text-align:center;cursor:pointer">📋 Inventar-Screenshot hier mit Strg + V einfügen<br><span class="rank">Erst hier klicken, dann Strg + V. Der Bestand wird ersetzt und gilt für Verkaufen und Verarbeiten. Die Texterkennung braucht beim ersten Mal Internet.</span></div>`;
+  if (ui.invBusy) h += `<div class="card" id="inv-status">Screenshot wird ausgelesen…</div>`;
   if (ui.invMsg) h += `<div class="hint">${esc(ui.invMsg)}</div>`;
-  h += `<div class="card"><div class="row">${tierBar()}${ySel()}<label>Preisbasis<select data-invset="pb"><option value="sell"${ui.inv.pb !== 'market' ? ' selected' : ''}>Verkaufspreis geschätzt (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Verkaufspreise (beste Station)</option></select></label></div><div class="row">${Object.keys(ui.inv.wh).map(k => `<label style="flex-direction:row;align-items:center;color:var(--tx)"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''} style="min-height:auto;width:22px;height:22px">${esc(k)}</label>`).join('')}</div><div class="sub">${sellNote()} Eigene Werte in den Preisfeldern unten gehen immer vor.</div></div>`;
   const ids = Object.keys(state.inv).filter(g => G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
   /* Bestand: eingeklappt, sobald etwas drin ist (Abgleich nur bei Bedarf) */
   const tot = ids.reduce((t, g) => t + state.inv[g], 0), open = !ids.length || ui.open?.bestand;
-  h += `<details class="fold" data-fold="bestand"${open ? ' open' : ''}><summary><h2>Bestand <span class="rank">${ids.length ? fmt(ids.length) + ' Waren, ' + fmt(tot) + ' Stück · aufklappen zum Prüfen oder Ändern' : ''}</span></h2></summary>` + (`<h2>Bestand</h2>` + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th>Verkaufspreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">\u00d7</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="hint">Noch kein Bestand. F\u00fcge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`)).replace('<h2>Bestand</h2>', '') + `<div class="card"><div class="row"><label>Ware hinzuf\u00fcgen<select id="inv-add-good">${opts(gs, '')}</select></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzuf\u00fcgen</button></div></div>` + `</details>`;
+  h += `<details class="fold" data-fold="bestand"${open ? ' open' : ''}><summary><h2>Bestand <span class="rank">${ids.length ? fmt(ids.length) + ' Waren, ' + fmt(tot) + ' Stück · aufklappen zum Prüfen oder Ändern' : ''}</span></h2></summary>`
+    + (ids.length ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Ware</th><th>Menge</th><th title="Leer = Verkaufspreis aus Markt &amp; Preise (eingetragen oder geschätzt)">Eigener Verkaufspreis (Cr)</th><th></th></tr></thead><tbody>${ids.map(g => `<tr><td>${esc(G(g).name)}${ui.invNote[g] ? ` <span class="u">(${esc(ui.invNote[g])})</span>` : ''}</td><td><input inputmode="numeric" style="width:110px" data-inv="${esc(g)}" value="${state.inv[g]}"></td><td>${invPriceIn(g, invPrice(g))}</td><td><button class="d" data-act="invDel" data-id="${esc(g)}">×</button></td></tr>`).join('')}</tbody></table></div><div class="row"><button class="d" data-act="invClear">Bestand leeren</button></div>` : `<div class="hint">Noch kein Bestand. Füge einen Screenshot ein oder trage Waren unten von Hand ein.</div>`)
+    + `<div class="card"><div class="row"><label>Ware hinzufügen<input id="inv-add-good" list="goodsl" placeholder="Name tippen…" autocomplete="off"></label><label>Menge<input id="inv-add-qty" inputmode="numeric" style="width:110px"></label><button class="b" data-act="invAdd">Hinzufügen</button></div><datalist id="goodsl">${gs.map(g => `<option value="${esc(g.name)}">`).join('')}</datalist></div></details>`;
+  if (!ids.length) return h;
+  h += `<div class="seg" role="tablist"><button class="tab${view === 'sell' ? ' on' : ''}" data-act="invView" data-v="sell">💰 Verkaufen<br><span class="rank">wo und wie viel auf einmal</span></button><button class="tab${view === 'make' ? ' on' : ''}" data-act="invView" data-v="make">🏭 Verarbeiten<br><span class="rank">was mehr bringt als verkaufen</span></button></div>`;
+  if (view === 'sell') return h + `<div id="val-results">${valResults()}</div>`;
+  const nOpt = [ui.tier, ui.loc, ui.inv.pb === 'market' ? 1 : 0].filter(Boolean).length + Object.values(ui.inv.wh).filter(v => !v).length;
+  h += `<div class="card"><div class="row">${ySel()}</div><details class="fold sub-fold"${ui.open?.invopt ? ' open' : ''} data-fold="invopt"><summary><b>Mehr Optionen</b> <span class="rank">${nOpt ? fmt(nOpt) + ' aktiv' : 'Stufe, Standort, Anlagen, Preisbasis'}</span></summary><div class="row">${tierBar()}<label>Preisbasis<select data-invset="pb"><option value="sell"${ui.inv.pb !== 'market' ? ' selected' : ''}>Verkaufspreis geschätzt (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Verkaufspreise (beste Station)</option></select></label></div><div class="row"><span class="rank">Anlagen, die du nutzt:</span>${Object.keys(ui.inv.wh).map(k => `<label class="chk"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''}>${esc(k)}</label>`).join('')}</div><div class="sub">${sellNote()}</div></details></div>`;
   return h + `<div id="inv-results">${invResults()}</div>`;
 }
 /* Ergebnis: wird bei jeder Änderung des Bestands neu berechnet (Optionen zwischengespeichert) */
@@ -528,7 +535,7 @@ function invResults() {
   const P = os[sel], base = P.base;
   const nm = g => esc(G(g)?.name || g), extra = o => o.total - base;
   /* 1. Auswahl */
-  let h = `<h2>Wie weit willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Von „sofort verkaufen“ über „einfach verarbeitet“ (nur Rezepte direkt aus deinem Bestand) bis „bis zum Endprodukt“ (alles so weit weiterverarbeiten, wie es sich lohnt). Jede Stufe zeigt, was sie mehr bringt als die vorige und wie lange es dauert (alle Anlagen gleichzeitig).</div>
+  let h = `<h2>Wie weit willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Von „sofort verkaufen“ über „einfach verarbeitet“ (nur Rezepte direkt aus deinem Bestand) bis „bis zum Endprodukt“ (alles so weit weiterverarbeiten, wie es sich lohnt). Jede Stufe zeigt, was sie mehr bringt als die vorige und wie lange es dauert (alle Anlagen gleichzeitig). Verkauft wird hier alles auf einmal in einem Markt. Mit Warten in Portionen bringt der Verkauf mehr, siehe „Verkaufen“.</div>
     <div class="row slots"><span class="rank">Gleichzeitige Plätze:</span>${FAC.map(([w, l]) => `<label class="chk">${l}<input inputmode="numeric" data-slots="${esc(w)}" value="${slotsOf(w)}" aria-label="Plätze ${esc(w)}"></label>`).join('')}</div>`
     + (os.length > 1 ? `<input type="range" class="islider" min="0" max="${os.length - 1}" step="1" value="${sel}" data-invopt aria-label="Wie weit verarbeiten"><div class="islabels"><span>💰 sofort verkaufen</span><span>bis zum Endprodukt 🏁</span></div>` : '')
     + `<div class="iopts">${os.map((o, i) => `<button class="iopt${i === sel ? ' on' : ''}" data-act="invOpt" data-i="${i}"><b>${optName(o, i, os.length)}</b><span class="big">${money(Math.round(o.total))}</span><span>${o.time ? '⏱ ' + fmtT(o.time) : 'sofort'}${o.plan.length ? ' · ' + fmt(o.plan.length) + ' Schritte' : ''}</span>${i ? `<span class="g">+${fmt(Math.round(o.total - os[i - 1].total))} Cr mehr als ${i === 1 ? 'sofort verkaufen' : 'die Stufe davor'}</span><span class="rank">Ergebnis: ${esc(optMade(o))}</span>` : '<span class="rank">alles direkt verkaufen, nichts herstellen</span>'}</button>`).join('')}</div></div>`;
@@ -562,7 +569,7 @@ document.addEventListener('input', e => {
   save(); clearTimeout(invT); invT = setTimeout(invRefresh, 300);
 });
 let invT = 0;
-function invRefresh() { const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults(); }
+function invRefresh() { const el = document.getElementById('inv-results'); if (el) el.innerHTML = invResults(); const v = document.getElementById('val-results'); if (v) v.innerHTML = valResults(); }
 /* Regler und Optionen: Stufe wählen, Häkchen im Plan */
 function invPick(i) { const os = invOptCached(); if (os[i]) { ui.inv.dep = os[i].depth; invRefresh(); const r = document.querySelector('[data-invopt]'); if (r) r.focus(); } }
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.invopt !== undefined) invPick(+e.target.value); });

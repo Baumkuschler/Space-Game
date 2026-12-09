@@ -132,3 +132,8 @@ table.plan input[type=checkbox]{min-height:0;width:20px;height:20px}
 table.valsys tbody tr{cursor:pointer}table.valsys tr.on td{background:color-mix(in srgb,var(--ac) 12%,transparent)}table.valsys tr.on td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 table.valsys td,table.valdet td{vertical-align:top}
 input.vstock{width:80px;min-height:36px;padding:4px 8px}
+/* Mein Inventar: Umschalter Verkaufen / Verarbeiten */
+.seg{display:flex;gap:10px;margin:18px 0 6px;flex-wrap:wrap}
+.seg .tab{flex:1 1 220px;min-height:64px;border-radius:14px;font-size:1.05rem;font-weight:600;padding:8px 18px;line-height:1.35}
+.seg .tab .rank{font-weight:400}
+.seg .tab.on .rank{color:var(--acx);opacity:.85}

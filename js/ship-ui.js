@@ -121,7 +121,7 @@ function renderShip() {
   /* Kosten */
   const rows = fitCost(f), sb = rows.reduce((a, x) => a + (x.buy || 0) * x.q, 0), smin = rows.reduce((a, x) => a + Math.min(x.buy ?? Infinity, x.build ?? Infinity) * x.q, 0);
   o += `<div class="card"><b>💰 Kosten der Module</b><table class="mini"><tbody><tr><th>Modul</th><th>Kauf</th><th>Selbstbau</th></tr>${rows.map(x => `<tr><td>${x.q}× ${esc(x.n)}</td><td>${x.buy == null ? '–' : money(x.buy * x.q)}</td><td>${x.build == null ? '<span class="u">kein Rezept</span>' : `<span class="${x.buy != null && x.build < x.buy ? 'g' : ''}">${money(x.build * x.q)}</span>`}</td></tr>`).join('')}</tbody></table>
-  <div class="sub">Alles kaufen: <b>${money(sb)}</b> · günstigste Mischung: <b>${money(smin === Infinity ? sb : smin)}</b> · Schiff: ${money(h.price)}. Preise laut „Preise“-Tab (beste Station), sonst Wiki-Grundpreis.</div>
+  <div class="sub">Alles kaufen: <b>${money(sb)}</b> · günstigste Mischung: <b>${money(smin === Infinity ? sb : smin)}</b> · Schiff: ${money(h.price)}. Preise laut „Markt &amp; Preise“ (beste Station), sonst Wiki-Grundpreis.</div>
   <button class="b" data-act="shList">Einkaufs- & Bauliste berechnen</button></div>${ui.sh.list ? shopList(rows) : ''}</div></div>`;
   o += `<details class="card"><summary><b>🧾 Pre-Flight-Checkliste</b></summary>${PREFLIGHT.map(([i, t, d]) => `<div style="padding:4px 0"><label class="chk"><input type="checkbox">${i} <b>${t}</b></label><div class="rank">${d}</div></div>`).join('')}</details>`;
   /* Modul-Datenbank */

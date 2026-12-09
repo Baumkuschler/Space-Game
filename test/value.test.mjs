@@ -54,7 +54,7 @@ test('batch plan: portions with recovery earn more than selling all at once', ()
   assert.ok(P.rev > P.once);
   const A = app.batchPlan('Läufe', 1258, 286, 1);
   assert.ok(A.n >= 168 && A.n <= 171);
-  app.state.val = {'Läufe': 286, Leiterkabel: 1617};
+  app.state.inv = {'Läufe': 286, Leiterkabel: 1617};
   const html = app.valResults();
   assert.ok(html.includes('Alles in einem System verkaufen') && html.includes('val-loss'));
 });

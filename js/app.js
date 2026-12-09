@@ -7,7 +7,7 @@ function gsFind(q) {
   HULLS.filter(h => hit(h.id + ' ' + h.role)).forEach(h => r.push(['ship', h.id, '🛠️ Schiff', h.id + ' · ' + h.role]));
   MODS.filter(m => hit(m.n)).forEach(m => r.push(['mod', m.n, '🧩 Modul', m.n]));
   state.goods.filter(g => hit(g.name) && !MOD[g.name]).forEach(g => r.push(['good', g.name, '🏷️ Ware', g.name]));
-  RECS().filter(x => hit(recName(x))).forEach(x => r.push(['rec', recName(x), '⏱️ Rezept', recName(x) + ' · ' + (x.where || '')]));
+  RECS().filter(x => hit(recName(x))).forEach(x => r.push(['rec', x.id, '🏭 Rezept', recName(x) + ' · ' + (x.where || '')]));
   return r.slice(0, 10);
 }
 function gsShow(q) {
@@ -20,7 +20,7 @@ function gsGo(t) {
   if (k === 'ship') { shipState().id = id; ui.tab = 'ship'; }
   else if (k === 'mod') { ui.tab = 'ship'; ui.sh.q = id; ui.sh.slot = ''; ui.sh.db = true; }
   else if (k === 'good') { ui.tab = 'prices'; ui.q = id.toLowerCase(); }
-  else { ui.tab = 'crs'; ui.crs.q = id; }
+  else { ui.tab = 'make'; ui.mk.q = ''; ui.mkSel = id; }
   try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {}
   const g = document.getElementById('gq'); g.value = ''; gsShow('');
   save(); render(); window.scrollTo(0, 0);
@@ -46,7 +46,7 @@ function renderData() {
 }
 
 /* ---- Rendern ---- */
-const R = {trade:renderTrade, ship:renderShip, make:renderMake, crs:renderCrs, inv:renderInv, val:renderVal, prices:renderPrices, rec:renderRec, data:renderData};
+const R = {trade:renderTrade, ship:renderShip, make:renderMake, inv:renderInv, prices:renderPrices, data:renderData};
 function render(skip) {
   sanitizeUi(); recCache = null;
   const tabs = document.getElementById("tabs");
@@ -94,10 +94,8 @@ document.addEventListener("click", e => {
   if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
-  if (a === 'valAdd') return valAdd();
   if (a === 'valSt') { ui.valSt = t.dataset.id; const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults(); return; }
-  if (a === 'valDel') { delete state.val[t.dataset.id]; delete ui.valNote[t.dataset.id]; save(); render(); return; }
-  if (a === 'valClear') { state.val = {}; ui.valNote = {}; ui.valMsg = ''; save(); render(); return; }
+  if (a === 'invView') { ui.invView = t.dataset.v; try { localStorage.setItem('sg_invview', ui.invView); } catch (e) {} render(); return; }
   if (a === 'more') { ui.more[t.dataset.key] = true; render(); return; }
   if (a === 'showAll') { ui.f.pos = false; render(); return; }
   if (a === 'pmore') { ui.plim = Infinity; render(); return; }
@@ -106,8 +104,9 @@ document.addEventListener("click", e => {
   if (a === 'calib') { calib(); return; }
   if (a === 'calDel') { delete state.nstock[t.dataset.id]; save(); render(); return; }
   if (a === 'invOpt') { const i = +t.dataset.i, os = invOptCached(); if (os[i]) { ui.inv.dep = os[i].depth; invRefresh(); } return; }
+  if (a === 'invClear') { state.inv = {}; ui.invNote = {}; ui.invMsg = ''; save(); render(); return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
-  if (a === "crsSel") { ui.crsSel = ui.crsSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('crs-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+  if (a === "mkSel") { ui.mkSel = ui.mkSel === t.dataset.id ? null : t.dataset.id; render(); const el = document.getElementById('mk-detail'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
   if (a === "addGood") {
     const n = v("ng-name").trim(), vol = parseNum(v("ng-vol"));
     if (!n || vol == null || vol <= 0) return toast("Bitte Name und Volumen > 0 angeben.");
@@ -185,10 +184,8 @@ document.addEventListener("change", e => {
     return;
   }
   if (d.ocr !== undefined || d.ocrSt !== undefined || d.ocrOrd !== undefined) { ocrEdit(t); return; }
-  if (d.val !== undefined) { valEdit(t); render(); return; }
   if (d.inv !== undefined || d.base !== undefined || d.invset !== undefined || d.invwh !== undefined) { invEdit(t); return; }
   if (d.shslot !== undefined || d.shrun !== undefined || d.shset !== undefined) { shipChange(t); return; }
-  if (d.crs !== undefined) { ui.crs[d.crs] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; render(); return; }
   if (d.mk !== undefined) { ui.mk[d.mk] = d.mk === 'maxIng' ? +t.value : t.value; render(); return; }
@@ -204,7 +201,6 @@ document.addEventListener("change", e => {
   }
   if (d.f) { ui.f[d.f] = d.f === "min" ? (parseNum(t.value) || 0) : t.type === 'checkbox' ? t.checked : t.value; ui.more.trade = false; }
   else if (d.hst !== undefined) ui.hst = t.value;
-  else if (d.target !== undefined) ui.target = t.value;
   else if (d.ship !== undefined) { const v = +t.value; if (v > 0) state.settings.cargo = v; }
   else if (d.round !== undefined) state.settings.round = t.checked;
   else if (d.qty !== undefined) state.settings.qtyOff = !t.checked;
