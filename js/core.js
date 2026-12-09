@@ -185,7 +185,7 @@ function sanitize(s) {
 /* Auswahlen im UI zurücksetzen, wenn Station/Tab nicht mehr existiert */
 function sanitizeUi() {
   const has = id => state.stations.some(s => s.id === id);
-  if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'trade';
+  if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'ship';
   if (ui.hst !== '*' && !has(ui.hst)) ui.hst = '*';
   if (ui.f.st && !has(ui.f.st)) ui.f.st = '';
   if (ui.lastSt && !has(ui.lastSt)) ui.lastSt = '';
