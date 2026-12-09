@@ -98,8 +98,14 @@ function valAt(V, sid, L) {
   const rows = V.items.map(x => {
     const p0 = x.per[sid].p0;
     if (!(p0 > 0)) return {x, p0: null};
-    const P = batchPlan(x.g, p0, x.q, L), now = sellRev(x.g, p0, P.n);
-    return {x, p0, est: x.per[sid].est, P, nowN: P.n, nowRev: now.rev, nowAvg: now.avg, rest: x.q - P.n, waitMin: (P.runs - 1) * P.wait};
+    /* aktueller Bestand im Markt (eingetragen), sonst Normalbestand */
+    const S = (state.valStock || {})[x.g + '|' + sid], hasS = S >= 0 && S !== nstock(x.g);
+    const P = batchPlan(x.g, p0, x.q, L);
+    if (!hasS) { const now = sellRev(x.g, p0, P.n); return {x, p0, est: x.per[sid].est, P, S: null, nowN: P.n, nowRev: now.rev, nowAvg: now.avg, nowLast: P.last, rest: x.q - P.n, waitMin: (P.runs - 1) * P.wait}; }
+    /* erste Portion ab dem aktuellen Bestand, der Rest nach Erholung in normalen Portionen */
+    const n = Math.min(x.q, nowCount(x.g, p0, S, L)), now = sellFrom(x.g, p0, n, S), R = batchPlan(x.g, p0, x.q - n, L), once = sellFrom(x.g, p0, x.q, S);
+    const Q = {...P, rev: now.rev + (x.q - n > 0 ? R.rev : 0), runs: (n > 0 ? 1 : 0) + (x.q - n > 0 ? R.runs : 0), once: once.rev, onceLeft: x.q - once.sold, n: P.n};
+    return {x, p0, est: x.per[sid].est, P: Q, S, nowN: n, nowRev: now.rev, nowAvg: n ? now.avg : null, nowLast: n ? now.last : null, rest: x.q - n, waitMin: Math.max(0, Q.runs - 1) * P.wait};
   });
   const ok = rows.filter(r => r.p0);
   return {sid, rows, now: ok.reduce((t, r) => t + r.nowRev, 0), nowN: ok.reduce((t, r) => t + r.nowN, 0), rest: ok.reduce((t, r) => t + r.rest, 0),
@@ -123,18 +129,25 @@ function valResults() {
     + `<td>${money(Math.round(a.once))}<br><span class="rank">${a.onceLeft > 0.5 ? fmt(Math.round(a.onceLeft)) + ' Stück nimmt der Markt nicht' : 'Ø ' + fmt(Math.round(a.once / Math.max(1, V.items.reduce((t, x) => t + x.q, 0)) )) + ' Cr je Stück'}</span></td></tr>`).join('')}</tbody></table></div>
   <div class="sub">Zeile anklicken für die Details. ${sel.est ? `Ohne eigenen Verkaufspreis gilt ${fmt(sp.pct)} % vom Wiki-Grundpreis, bei allen Stationen gleich. Trag Verkaufspreise im Tab „Preise“ ein, dann unterscheiden sich die Systeme.` : ''}</div>`;
   /* 3. Details je Ware im gewählten System */
-  h += `<h2>Details: ${esc(sel.s.name)}</h2><div class="tw"><table class="valdet"><thead><tr><th>Ware</th><th>Menge</th><th>Normalpreis</th><th>Sofort${pct ? ` (bis −${pct} %)` : ''}</th><th>Rest</th><th>In Portionen</th><th>Alles auf einmal</th></tr></thead><tbody>${sel.rows.map(r => !r.p0 ? `<tr><td>${nm(r.x.g)}</td><td>${fmt(r.x.q)}</td><td colspan="5" class="u">kein Preis</td></tr>`
+  h += `<h2>Details: ${esc(sel.s.name)}</h2><div class="tw"><table class="valdet"><thead><tr><th>Ware</th><th>Menge</th><th>Normalpreis</th><th title="Spalte „Bestand“ im Markt ablesen. Leer = Normalbestand (Markt erholt)">Bestand im Markt jetzt</th><th>Sofort${pct ? ` (bis −${pct} %)` : ''}</th><th>Rest</th><th>In Portionen</th><th>Alles auf einmal</th></tr></thead><tbody>${sel.rows.map(r => !r.p0 ? `<tr><td>${nm(r.x.g)}</td><td>${fmt(r.x.q)}</td><td colspan="6" class="u">kein Preis</td></tr>`
     : `<tr><td><b>${nm(r.x.g)}</b></td><td>${fmt(r.x.q)}</td><td>${r.est ? '≈ ' : ''}${money(Math.round(r.p0))}</td>`
-    + `<td><b>${fmt(r.nowN)} Stück</b> → ${money(Math.round(r.nowRev))}<br><span class="rank">Ø ${money(Math.round(r.nowAvg))}, letztes ${money(Math.round(r.P.last))}</span></td>`
+    + `<td><input inputmode="numeric" class="vstock" data-vstock="${esc(r.x.g + '|' + sel.s.id)}" value="${r.S != null ? r.S : ''}" placeholder="${fmt(nstock(r.x.g))}" aria-label="Bestand im Markt jetzt"></td><td><b>${fmt(r.nowN)} Stück</b> → ${money(Math.round(r.nowRev))}<br><span class="rank">${r.nowN ? `Ø ${money(Math.round(r.nowAvg))}, letztes ${money(Math.round(r.nowLast))}` : 'Preis liegt schon unter der Grenze, erst warten'}</span></td>`
     + `<td>${r.rest ? fmt(r.rest) : '–'}</td>`
-    + `<td>${r.P.runs > 1 ? `${fmt(r.P.runs)} × ${fmt(r.P.n)} Stück<br><span class="rank">${money(Math.round(r.P.rev))} · ≈ ${mins(r.waitMin)} Warten</span>` : '<span class="rank">eine Portion reicht</span>'}</td>`
+    + `<td>${r.P.runs > 1 ? `${r.S != null && r.nowN ? fmt(r.nowN) + ' + ' + fmt(r.P.runs - 1) : fmt(r.P.runs)} × ${fmt(r.P.n)} Stück<br><span class="rank">${money(Math.round(r.P.rev))} · ≈ ${mins(r.waitMin)} Warten</span>` : '<span class="rank">eine Portion reicht</span>'}</td>`
     + `<td>${money(Math.round(r.P.once))}<br><span class="rank">Ø ${money(Math.round(r.P.once / Math.max(1, r.x.q - r.P.onceLeft)))}${r.P.onceLeft > 0.5 ? ', ' + fmt(Math.round(r.P.onceLeft)) + ' nimmt der Markt nicht' : ''}</span></td></tr>`).join('')}</tbody></table></div>`;
+  h += `<div class="sub"><b>Bestand im Markt jetzt:</b> Spalte „Bestand“ im Markt ablesen und eintragen. Leer = Normalbestand (Markt erholt). Hat vorher jemand verkauft, ist der Bestand höher und der Preis schon gefallen. Beispiel: Läufe bei Bestand 40 statt 30 bringen für 19 Stück 19.121 Cr statt 21.325 Cr (im Spiel gemessen: 19.113 Cr).</div>`;
   h += `<details class="fold"${ui.open?.valwhy ? ' open' : ''} data-fold="valwhy"><summary><h2>Warum ist der Ø-Preis so niedrig?</h2></summary><div class="card sub" style="margin-top:0">
   Der Preis hängt nur davon ab, wie voll das Lager der Station ist: Preis = Normalpreis × √((Normalbestand + 3) ÷ (Bestand + 3)). Kleine Lager fallen schnell. Läufe haben einen Normalbestand von nur 30 Stück: Nach 10 verkauften fällt der Preis von 1.258 auf 1.102 Cr, nach 30 auf 910 Cr. Im Spiel gemessen: 170 Läufe auf einmal bringen 123.197 Cr, also Ø 725 Cr je Stück. Das passt auf 1 Cr genau zur Formel. Darum lohnt es sich, in Portionen zu verkaufen und zwischendurch zu warten.
   Einzeln klicken bringt nichts: 10 Einzelverkäufe ergeben dasselbe wie 10 Stück auf einmal. Normalbestand je Ware: gemessen oder ${fmt(state.settings.nstockDef > 0 ? state.settings.nstockDef : NSTOCK_DEF)} Stück (einstellbar im Tab „Preise“).</div></details>`;
   return h;
 }
 document.addEventListener('change', e => {
+  const d = e.target && e.target.dataset;
+  if (d && d.vstock !== undefined) {
+    const v = parseNum(e.target.value); state.valStock = state.valStock || {};
+    if (v != null && v >= 0) state.valStock[d.vstock] = Math.round(v); else delete state.valStock[d.vstock];
+    save(); const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults(); return;
+  }
   if (!e.target || e.target.id !== 'val-loss') return;
   state.settings.sellLoss = parseFloat(e.target.value); save();
   const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults();

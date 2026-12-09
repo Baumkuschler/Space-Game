@@ -139,6 +139,26 @@ function tradeQty(g, b0, s0, cap) {
   if (res.best < lim && res.best > 0) res.why = 'mehr senkt den Gewinn';
   return res;
 }
+/* Verkauf ab einem anderen Lagerbestand S als dem Normalbestand (Markt noch nicht erholt oder andere haben verkauft).
+   p0 = Preis bei Normalbestand. Preis des k-ten Stücks = p0 × √((N + 3) ÷ (S + 3 + k)). Ohne S = wie sellRev.
+   Geprüft an Alex' Verkauf 09.12.2026: Läufe, Bestand 40 statt 30, 19 Stück = 19.113 Cr im Spiel, Formel 19.121 Cr. */
+function sellFrom(g, p0, q, S) {
+  const N = nstock(g);
+  if (S == null || !(S >= 0) || S === N || !qtyOn()) return sellRev(g, p0, q);
+  const a = S + A_OFF, p1 = p0 * Math.sqrt((N + A_OFF) / a);
+  if (p0 == null || !(q > 0)) return {rev: p0 == null ? null : 0, sold: 0, avg: p1, last: p1};
+  const D = MINP[g] ? (p1 <= MINP[g] ? 0 : a * ((p1 / MINP[g]) ** 2 - 1)) : Infinity, s = Math.min(q, D);
+  if (!(s > 0)) return {rev: 0, sold: 0, avg: p1, last: p1};
+  const rev = p1 * sqSum(a, s);
+  return {rev, sold: s, avg: rev / s, last: p1 * Math.sqrt(a / (a + Math.max(0, s - 1))), first: p1};
+}
+/* So viele Stück ab Bestand S, dass das letzte höchstens loss unter dem Normalpreis p0 liegt */
+function nowCount(g, p0, S, loss) {
+  if (loss >= 1 || !qtyOn()) return Infinity;
+  const N = nstock(g), a = (S == null ? N : S) + A_OFF, p1 = p0 * Math.sqrt((N + A_OFF) / a), lim = (1 - loss) * p0;
+  if (p1 < lim) return 0;
+  return Math.floor(a * ((p1 / lim) ** 2 - 1) + 1e-9) + 1;
+}
 /* Portion je Verkauf: so viele Stück, dass das letzte höchstens loss (0..1) unter dem Startpreis liegt.
    loss ≥ 1 = alles, was der Markt nimmt. */
 function sellBatch(g, p0, loss) {

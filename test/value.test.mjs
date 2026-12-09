@@ -71,3 +71,19 @@ test('sell everything in one system: immediate part stops at the loss limit, res
   assert.ok(Math.abs(r.P.once - 123197) / 123197 < 0.01, String(r.P.once));
   assert.ok(a.batch > a.once && a.now < a.once);
 });
+
+test('selling from a market that is not recovered: Alex in-game check (Läufe, stock 40 instead of 30)', () => {
+  app.state = app.defaults();
+  /* im Spiel 09.12.2026: 19 Läufe = 19.113 Cr (Ø 1.005), Normalpreis 1.258, Normalbestand 30, Bestand vorher 40 */
+  const r = app.sellFrom('Läufe', 1258, 19, 40);
+  assert.ok(Math.abs(r.rev - 19113) < 30, String(r.rev));
+  /* ohne Bestand = Normalbestand, wie bisher */
+  assert.ok(Math.abs(app.sellFrom('Läufe', 1258, 19).rev - app.sellRev('Läufe', 1258, 19).rev) < 1e-9);
+  /* Grenze 20 %: ab Bestand 40 sind es weniger Stück als ab Normalbestand */
+  assert.ok(app.nowCount('Läufe', 1258, 40, 0.2) < app.nowCount('Läufe', 1258, 30, 0.2));
+  app.state.prices['Läufe|tau'] = {sell: 1258, ts: Date.now()};
+  app.state.valStock = {'Läufe|tau': 40};
+  const a = app.valAt(app.valueInv({'Läufe': 73}), 'tau', 0.2), x = a.rows[0];
+  assert.ok(x.nowLast >= 1258 * 0.8 - 1e-6);
+  assert.ok(x.nowN + x.rest === 73);
+});

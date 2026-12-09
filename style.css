@@ -131,3 +131,4 @@ table.plan input[type=checkbox]{min-height:0;width:20px;height:20px}
 .slots{gap:6px 14px;margin:2px 0 8px}.slots .chk{font-size:.85rem!important}.slots input{width:52px;height:32px;min-height:32px;padding:2px 6px;text-align:center}
 table.valsys tbody tr{cursor:pointer}table.valsys tr.on td{background:color-mix(in srgb,var(--ac) 12%,transparent)}table.valsys tr.on td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 table.valsys td,table.valdet td{vertical-align:top}
+input.vstock{width:80px;min-height:36px;padding:4px 8px}
