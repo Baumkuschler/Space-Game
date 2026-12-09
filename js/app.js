@@ -95,6 +95,7 @@ document.addEventListener("click", e => {
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
   if (a === 'valAdd') return valAdd();
+  if (a === 'valSt') { ui.valSt = t.dataset.id; const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults(); return; }
   if (a === 'valDel') { delete state.val[t.dataset.id]; delete ui.valNote[t.dataset.id]; save(); render(); return; }
   if (a === 'valClear') { state.val = {}; ui.valNote = {}; ui.valMsg = ''; save(); render(); return; }
   if (a === 'more') { ui.more[t.dataset.key] = true; render(); return; }

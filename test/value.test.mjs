@@ -56,5 +56,18 @@ test('batch plan: portions with recovery earn more than selling all at once', ()
   assert.ok(A.n >= 168 && A.n <= 171);
   app.state.val = {'Läufe': 286, Leiterkabel: 1617};
   const html = app.valResults();
-  assert.ok(html.includes('So verkaufst du am besten') && html.includes('val-loss'));
+  assert.ok(html.includes('Alles in einem System verkaufen') && html.includes('val-loss'));
+});
+
+test('sell everything in one system: immediate part stops at the loss limit, rest in portions', () => {
+  app.state = app.defaults();
+  app.state.prices['Läufe|tau'] = {sell: 1258, ts: Date.now()};
+  const V = app.valueInv({'Läufe': 170});
+  const a = app.valAt(V, 'tau', 0.1), r = a.rows[0];
+  assert.equal(r.nowN, 8);
+  assert.equal(r.rest, 162);
+  assert.ok(r.P.last >= 1258 * 0.9 - 1e-9);
+  /* alles auf einmal = im Spiel gemessen 170 Läufe = 123.197 Cr */
+  assert.ok(Math.abs(r.P.once - 123197) / 123197 < 0.01, String(r.P.once));
+  assert.ok(a.batch > a.once && a.now < a.once);
 });
