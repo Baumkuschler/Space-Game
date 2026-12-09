@@ -32,10 +32,11 @@ test('recRows: Zeit rechnet mit 3 Fabrikplätzen, Gewinn/Std passt zu Menge und 
 
 test('recRows: Einkauf ist durch den Lagerbestand der Zutat begrenzt', () => {
   const app = load();
+  app.state.nstock = {Eisen: 40};
   const x = app.recRows('step').find(r => r.g.name === 'Kabelbaum S II');
-  // 30 Eisen je Stück, Eisen-Lager angenommen 40 → höchstens 1 Stück je Markt
+  // 30 Eisen je Stück, Eisen-Lager 40 → höchstens 1 Stück je Markt
   assert.equal(x.qty, 1);
-  assert.match(x.why, /Eisen im Markt aus/);
+  assert.match(x.why, /Eisen im Markt aus \(40 auf Lager\)/);
 });
 
 test('Ohne Mengenabschlag: Menge nur durch die Obergrenze begrenzt', () => {
@@ -50,4 +51,16 @@ test('Altes getrenntes Inventar (Verkaufswert) wird zum gemeinsamen Bestand', ()
   const s = app.sanitize({goods: [], stations: [], recipes: [], val: {'Läufe': 5}, inv: {}});
   assert.deepEqual(s.inv, {'Läufe': 5});
   assert.equal(s.val, undefined);
+});
+
+test('Normalbestände aus Station Levante: Preis bei diesem Bestand = 85 % vom Grundpreis', () => {
+  const app = load();
+  assert.equal(app.nstock('Eisen'), 1800);
+  assert.equal(app.nstock('Silikatgestein'), 16000);
+  // Läufe standen in Levante bei 55 Stück (Normalbestand 30): 948 Cr im Spiel
+  const p = app.sellEst('Läufe') * Math.sqrt((app.nstock('Läufe') + 3) / (55 + 3));
+  assert.ok(Math.abs(p - 948) < 1.5, String(p));
+  // Helium-3 bei 50 Stück: 2.231 Cr im Spiel
+  const h = app.sellEst('Helium-3') * Math.sqrt((app.nstock('Helium-3') + 3) / (50 + 3));
+  assert.ok(Math.abs(h - 2231) < 15, String(h));
 });

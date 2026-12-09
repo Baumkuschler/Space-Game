@@ -89,9 +89,11 @@ test('calibStock inverts the average price shown in the game; own entry wins', (
   close(app.calibStock(g, p0, 100, avg), 77, 1e-4);
   assert.equal(app.calibStock(g, p0, 100, p0), Infinity);
   app.state = app.defaults();
-  assert.equal(app.nstock('Nickel'), 40);
+  assert.equal(app.nstock('Nickel'), 600);      // gemessen in Station Levante
+  assert.equal(app.nstock('Protein'), 40);      // nicht gemessen: Standard
   app.state.settings.nstockDef = 100;
-  assert.equal(app.nstock('Nickel'), 100);
+  assert.equal(app.nstock('Protein'), 100);
+  assert.equal(app.nstock('Nickel'), 600);
   assert.equal(app.nstock('Läufe'), 30);
 });
 

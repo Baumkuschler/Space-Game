@@ -57,3 +57,16 @@ Eisen-Nickel-Erz schmelzen: 40 Erz → 25 Eisen + 7 Nickel, 40 s je Durchgang, A
 Mengenabschlag rechnet mit der Wurzelkurve oben (`sellRev`, `depth`, `nstock` in js/core.js); Normalbestand gemessen
 (Tabelle `NSTOCK`), sonst 40 Stück oder eigener Eintrag im Tab „Preise“. Der Markt nimmt bis zum Wiki-Mindestpreis.
 Tab „Verkaufswert“ zeigt Portionsgröße je Ware für eine wählbare Verlust-Grenze (`sellBatch`, `batchPlan`).
+
+## Station Levante (40 Eridani B, Markt „Eleonores Laden“), 09.12.2026
+
+Screenshots von Alex, alle Waren der Liste. Ergebnis:
+
+- Bei normalem Lager sind Kauf- und Verkaufspreis genau wie in tau Ceti: Kauf = Grundpreis × 1,15, Verkauf = Grundpreis × 0,85.
+  Es gibt keinen Aufschlag je System. Handel zwischen Systemen lohnt sich nur, wenn ein Markt deutlich voller oder leerer ist als normal.
+- Wo der Preis genau 85 % beträgt, ist der angezeigte Bestand der Normalbestand. So abgelesen: Silikatgestein 16.000, Eisen-Nickel-Erz 8.000,
+  Kohlenstoff-Chondrit 8.000, Kometeneis 1.000, Silizium 300, Sauerstoff 400, Kohlenstoff 300, Eisen 1.800, Nickel 600, Wasser 300,
+  Aluminium 200, Schwefel 200, Deuterium 200, Fokuslinse 30, Antriebskern/Steuereinheit/Energieblock/Rumpfsegment 20, Treibstoff 400,
+  Sprungtank 60, Geschosse und Falke 1.000, Strukturpaste 40, Module 1 bis 5.
+- Läufe standen bei 55 statt 30 Stück und kosteten 948 Cr: genau die Formel 1.258 × √(33 ÷ 58) = 949 Cr.
+- Aus dem Preis zurückgerechnet (Bestand nicht normal): Helium-3-Eis ≈ 540, Helium-3 ≈ 55, Schlacke ≈ 450, Naniten-Paste ≈ 5.400.

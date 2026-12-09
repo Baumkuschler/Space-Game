@@ -73,7 +73,19 @@ const SELL_DEF = 85, NSTOCK_DEF = 40, A_OFF = 3;
 /* Normalbestand je Ware, abgelesen in Station Mistral (Spalte „Bestand“, 08.12.2026) */
 const NSTOCK = {'Kabelbaum S I': 5, 'Kabelbaum S II': 2, 'Kabelbaum M I': 5, 'Kabelbaum M II': 2, 'Kabelbaum L I': 2, 'Antrieb I': 5, 'Antrieb II': 2, 'Sprungantrieb I': 1,
   'Leiterkabel': 60, 'Strukturplatten': 60, 'Schaltkreise': 40, 'Spulen': 40, 'Träger': 40, 'Harte Fokuslinse': 40, 'Präzisionslinse': 40, 'Emitter': 40,
-  'Speicherzellen': 40, 'Photozellen': 40, 'Fokuslinse': 35, 'Läufe': 30, 'Düsen': 30};
+  'Speicherzellen': 40, 'Photozellen': 40, 'Fokuslinse': 30, 'Läufe': 30, 'Düsen': 30,
+  /* Station Levante (40 Eridani B, „Eleonores Laden“), 09.12.2026: Bestand bei genau 85 %/115 % vom Grundpreis = Normalbestand.
+     Preise bei Normalbestand sind dort gleich wie in tau Ceti (kein Aufschlag je System). */
+  'Silikatgestein': 16000, 'Eisen-Nickel-Erz': 8000, 'Kohlenstoff-Erz': 8000, 'Kometeneis': 1000,
+  'Silizium': 300, 'Sauerstoff': 400, 'Kohlenstoff': 300, 'Eisen': 1800, 'Nickel': 600, 'Wasser': 300, 'Aluminium': 200, 'Schwefel': 200, 'Deuterium': 200,
+  'Antriebskern': 20, 'Steuereinheit': 20, 'Energieblock': 20, 'Rumpfsegment': 20,
+  'Treibstoff (CO/O₂)': 400, 'Sprungtank': 60, 'Sprungtank, gefüllt': 60, 'Geschosse (Eisenkern)': 1000, 'Falke': 1000, 'Strukturpaste': 40,
+  'Ionenkanone I': 2, 'Ionenkanone II': 2, 'Langrohr-Ionenkanone': 1, 'Railgun I': 2, 'Railgun II': 2, 'AM-Raketenwerfer I': 2, 'AM-Raketenwerfer II': 2,
+  'Bergbaulaser I': 5, 'Bergbaulaser II': 2, 'Schrottschneider': 5, 'Schmelze an Bord I': 5, 'Solarzelle I': 5, 'Deflektor-Modul I': 2, 'Deflektor-Modul II': 1,
+  'Deflektorverstärker I': 2, 'Deflektorverstärker II': 1, 'Deflektor-Nachlader': 1, 'Nanitenreparatur': 5,
+  /* Bestand wich ab, Normalbestand aus dem Preis zurückgerechnet (√-Formel): Helium-3-Eis 500 Stück zu 133 Cr, Helium-3 50 zu 2.231 Cr,
+     Schlacke 578 zu 15 Cr, Naniten-Paste 3.408 zu 1.047 Cr */
+  'Helium-3-Erz': 540, 'Helium-3': 55, 'Schlacke': 450, 'Naniten-Paste': 5400};
 let sellMemo = null;
 function sellPct() {
   const st = state.settings || {}, n = Object.keys(state.prices).length;
