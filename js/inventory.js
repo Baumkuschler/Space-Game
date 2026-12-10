@@ -47,7 +47,7 @@ function planInv(lam = 0, maxDepth = Infinity, opt = {}) {
   const inv = {}, cache = {};
   for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
   const pr = g => (g in cache ? cache[g] : (cache[g] = invPrice(g)));
-  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0) && !(opt.skip && opt.skip.has(r))));
+  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0) && !(opt.skip && opt.skip.has(r)) && (!opt.only || opt.only === r)));
   const avail = new Set(Object.keys(inv)), use = [];
   /* Stufe je Rezept: 1 + höchste Stufe seiner Zutaten (Bestand = Stufe 0) */
   const lay = new Map(Object.keys(inv).map(g => [g, 0])), rlay = new Map();
@@ -152,6 +152,20 @@ function trimPlan(P, maxDepth, minPct) {
   return Object.assign(P, {gain: g, dropped, full});
 }
 /* Auswahl „mehr oder weniger verarbeiten“: Pläne für verschiedene Zeitwerte, nur solche, bei denen mehr Zeit auch mehr Gewinn bringt */
+/* Top-Liste: jedes Produkt, das direkt aus dem Bestand geht, für sich allein gerechnet (beste Menge nach Marktformel,
+   Material begrenzt). Sortiert nach Cr je Stunde Anlagenzeit auf einem Platz. */
+function topProducts(n = 10) {
+  const inv = state.inv || {}, wh = ui.inv.wh, out = [];
+  for (const r of RECS()) {
+    if (!r.ing.length || !recOk(r) || wh[r.where] === false || !r.ing.every(i => inv[i.good] > 0) || !outsOf(r).some(o => o.qty > 0)) continue;
+    const P = planInv(0, 1, {only: r, quick: true}); if (P.error || !P.plan.length) continue;
+    const k = P.plan[0].k, g = P.total - P.base, t = k * (r.secs || 0);
+    if (!(g > 0)) continue;
+    const gone = r.ing.find(i => !((P.sells.find(x => x.g === i.good)?.q || 0) >= i.qty - 1e-9));
+    out.push({r, k, gain: g, t, ph: t > 0 ? g / t * 3600 : Infinity, why: gone ? 'nicht genug ' + (G(gone.good)?.name || gone.good) + ' für mehr' : 'mehr drückt den Verkaufspreis zu stark'});
+  }
+  return out.sort((a, b) => b.ph - a.ph).slice(0, n);
+}
 const invMinPct = () => { const v = ui.inv.min ?? state.settings.invMin; return v == null || v === '' || !isFinite(+v) ? 1 : +v; };
 function invOptions() {
   /* Stufen nach Verarbeitungstiefe: 0 = alles direkt verkaufen, 1 = nur erste Verarbeitung, … bis zum Endprodukt.
@@ -540,6 +554,7 @@ function invOptCached() {
   if (invOptCached.k !== key) { invOptCached.k = key; invOptCached.v = invOptions(); }
   return invOptCached.v;
 }
+function invTopCached() { if (invTopCached.k !== invOptCached.k) { invTopCached.k = invOptCached.k; invTopCached.v = topProducts(); } return invTopCached.v; }
 function optName(o, i, n) {
   if (!o.plan.length) return '💰 Sofort verkaufen';
   if (i === n - 1) return n > 2 ? '🏁 Bis zum Endprodukt' : '🏭 Verarbeiten';
@@ -569,6 +584,11 @@ function invResults() {
   const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v}</b></div>`;
   h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit (parallel)', P.time ? fmtT(P.time) + `<small>${FAC.filter(([w]) => P.fac[w]).map(([w, l]) => l + ' ' + fmtT(P.fac[w])).join(' · ')} · nacheinander wären es ${fmtT(P.seq)}</small>` : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
     + `<div class="sub">Gebühren = Nutzungsgebühr der Anlage je Durchgang (Wiki), im Reinerlös schon abgezogen. Du brauchst sie als Bargeld vorab. Dein Bestand gilt als vorhanden, es zählen keine Einkaufskosten.${P.missing.length ? ` <span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span>` : ''}</div>`;
+  /* Top 10 Produkte direkt aus dem Bestand */
+  const top = invTopCached();
+  if (top.length) h += `<details class="fold"${ui.open?.top === false ? '' : ' open'} data-fold="top"><summary><h2>Top ${fmt(top.length)} Produkte aus deinem Bestand <span class="rank">jedes für sich gerechnet, bestes Cr/Std oben</span></h2></summary><div class="tw"><table class="plan"><thead><tr><th>#</th><th>Produkt</th><th>Anlage</th><th>Menge</th><th>Zutaten</th><th>Gewinn</th><th>Zeit (1 Platz)</th><th>Cr/Std</th><th>Grenze</th></tr></thead><tbody>`
+    + top.map((x, i) => `<tr${P.plan.some(p => p.r === x.r) ? ' class="intop"' : ''}><td class="rank">${i + 1}</td><td><b>${esc(recName(x.r))}</b>${P.plan.some(p => p.r === x.r) ? ' <span class="rank">✓ im Plan</span>' : ''}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td>${fmt(x.k * (outsOf(x.r)[0].qty || 1))}× <span class="rank">(${fmt(x.k)} Durchg.)</span></td><td class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</td><td>${gain(Math.round(x.gain), ' Cr')}</td><td>${fmtT(x.t)}</td><td><b>${isFinite(x.ph) ? fmt(Math.round(x.ph)) : '–'}</b></td><td class="rank">${esc(x.why)}</td></tr>`).join('')
+    + `</tbody></table></div><div class="sub">Gewinn = Mehrerlös gegenüber dem direkten Verkauf der Zutaten, wenn du nur dieses Produkt herstellst (so viele, wie sich nach Marktformel lohnen). Produkte teilen sich Material, deshalb kombiniert der Plan unten die besten so, dass der Gesamtgewinn am größten ist.</div></details>`;
   /* 3. Produktionsplan: Phasen in der richtigen Reihenfolge, je Schritt woher die Zutaten kommen und wohin das Ergebnis geht */
   if (P.plan.length) h += planHtml(P, nm);
   else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
@@ -657,8 +677,8 @@ function planHtml(P, nm) {
   /* Grenze je Schritt: Zutat aufgebraucht, sonst würde mehr davon den Verkaufspreis zu weit drücken */
   const why = s => {
     const out = outsOf(s.r).filter(o => o.qty > 0), sold = out.some(o => !s.to.some(t => t.good === o.good) || soldQ[o.good] > 0.5);
-    const gone = s.r.ing.find(i => !(soldQ[i.good] > 0.5));
-    if (gone) return `${nm(gone.good)} ist damit aufgebraucht`;
+    const gone = s.r.ing.find(i => !((soldQ[i.good] || 0) >= i.qty - 1e-9));
+    if (gone) return `nicht genug ${nm(gone.good)} für mehr`;
     return sold ? `mehr ${nm(out[0].good)} würde den Verkaufspreis zu weit drücken` : 'genau so viel, wie die nächsten Schritte brauchen';
   };
   /* Kurzfassung: Stationsbesuche */
