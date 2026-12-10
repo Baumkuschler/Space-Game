@@ -81,7 +81,9 @@ test('planInv: infinite time value or depth 0 = sell everything; stages go from 
     assert.ok(os[i].time > os[i - 1].time, 'more time');
     assert.ok(os[i].total > os[i - 1].total, 'more profit');
   }
-  assert.ok(Math.abs(os[os.length - 1].total - max.total) <= Math.max(1, max.total * 0.01));
+  const last = os[os.length - 1];
+  assert.ok(Math.abs(last.full - max.total) <= Math.max(1, max.total * 0.01), "untrimmed last stage = maximum");
+  assert.ok(last.total <= last.full + 1e-6 && last.total >= last.full - (last.full - last.base) * 0.1, "trimming costs little");
 });
 
 test('simPlan: factory and refinery run in parallel with 3 slots each, precursors first', () => {
@@ -101,4 +103,33 @@ test('simPlan: factory and refinery run in parallel with 3 slots each, precursor
   assert.equal(s.time, 15);
   const p = app.planInv(0);
   assert.ok(p.seq >= p.time);
+});
+
+test('trimPlan drops steps that add almost nothing and reports what each step brings', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
+  app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
+  const os = app.invOptions(), one = os[1];
+  assert.ok(one.dropped.length >= 1, 'something tiny was dropped');
+  const thr = (one.total - one.base) * 0.01;
+  for (const p of one.plan) assert.ok(one.gain.get(p.r) >= thr - 1e-6, 'every remaining step brings at least 1 %');
+  app.ui.inv.min = 0;
+  const all = app.invOptions()[1];
+  assert.equal(all.dropped.length, 0);
+  assert.ok(all.total >= one.total - 1e-6);
+});
+
+test('visitPlan: every pass started once, precursors before users, at least the time away between visits', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
+  app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
+  const os = app.invOptions(), P = os[os.length - 1], steps = app.planFlow(P);
+  for (const Q of [1, 99]) {
+    const vs = app.visitPlan(P, steps, 2700, Q), started = new Map();
+    vs.forEach((v, n) => { if (n) assert.ok(v.t - vs[n - 1].t >= 2700 - 1e-6); v.starts.forEach(x => started.set(x.s, (started.get(x.s) || 0) + x.k)); });
+    for (const s of steps) assert.equal(started.get(s), s.k, 'all passes of #' + s.n);
+    const first = new Map(); vs.forEach((v, n) => v.starts.forEach(x => { if (!first.has(x.s)) first.set(x.s, n); }));
+    for (const s of steps) for (const f of s.from) if (f.src) assert.ok(first.get(f.src) < first.get(s), 'producer first');
+    if (Q === 99) assert.ok(steps.filter(s => s.ph === 1).every(s => first.get(s) === 0), 'with a queue all of phase 1 starts at once');
+  }
 });
