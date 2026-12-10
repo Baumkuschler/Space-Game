@@ -75,7 +75,8 @@ function planInv(lam = 0, maxDepth = Infinity, opt = {}) {
     use.forEach((r, j) => { r.ing.forEach(i => { A[gi[i.good]][j] += i.qty; }); outsOf(r).forEach(o => { A[gi[o.good]][j] -= o.qty; }); });
     tr.forEach((t, k) => { A[gi[t.g]][use.length + k] = 1; });
     caps.forEach(([, k], i) => { A[goods.length + i][use.length + k] = 1; });
-    const c = [...use.map(r => -(r.fee || 0) - lam * (r.secs || 0) / slotsOf(r.where)), ...tr.map(t => t.p)];
+    const mph = opt.minPh ?? planInv.minPh ?? 0;
+    const c = [...use.map(r => -(r.fee || 0) - lam * (r.secs || 0) / slotsOf(r.where) - mph / 3600 * (r.secs || 0)), ...tr.map(t => t.p)];
     const x = simplex(c, A, [...goods.map(g => inv[g] || 0), ...caps.map(([t]) => t.cap)]);
     if (!x) return {error: true};
     use.forEach((r, j) => xr.set(r, x[j]));
@@ -158,16 +159,23 @@ function topProducts(n = 10) {
   const inv = state.inv || {}, wh = ui.inv.wh, out = [];
   for (const r of RECS()) {
     if (!r.ing.length || !recOk(r) || wh[r.where] === false || !r.ing.every(i => inv[i.good] > 0) || !outsOf(r).some(o => o.qty > 0)) continue;
-    const P = planInv(0, 1, {only: r, quick: true}); if (P.error || !P.plan.length) continue;
+    const P = planInv(0, 1, {only: r, quick: true, minPh: 0}); if (P.error || !P.plan.length) continue;
     const k = P.plan[0].k, g = P.total - P.base, t = k * (r.secs || 0);
     if (!(g > 0)) continue;
     const gone = r.ing.find(i => !((P.sells.find(x => x.g === i.good)?.q || 0) >= i.qty - 1e-9));
     out.push({r, k, gain: g, t, ph: t > 0 ? g / t * 3600 : Infinity, why: gone ? 'nicht genug ' + (G(gone.good)?.name || gone.good) + ' für mehr' : 'mehr drückt den Verkaufspreis zu stark'});
   }
-  return out.sort((a, b) => b.ph - a.ph).slice(0, n);
+  return out.sort((a, b) => b.ph - a.ph);
 }
 const invMinPct = () => { const v = ui.inv.min ?? state.settings.invMin; return v == null || v === '' || !isFinite(+v) ? 1 : +v; };
+/* Mindest-Cr/Std: jede Sekunde Anlagenzeit kostet minPh/3600 Cr. Dann nimmt das LP nur Schritte, die mehr als das je
+   Platz-Stunde bringen, und maximiert den Gewinn darüber hinaus. 0 = maximaler Gesamtgewinn. */
+const invMinPh = () => { const v = +state.settings.minPh; return v > 0 ? v : 0; };
 function invOptions() {
+  planInv.minPh = invMinPh();
+  try { return invOptions0(); } finally { planInv.minPh = 0; }
+}
+function invOptions0() {
   /* Stufen nach Verarbeitungstiefe: 0 = alles direkt verkaufen, 1 = nur erste Verarbeitung, … bis zum Endprodukt.
    Eine Stufe erscheint nur, wenn sie mehr Reinerlös bringt als die vorige. */
   const top = planInv(0);
@@ -577,18 +585,26 @@ function invResults() {
   const nm = g => esc(G(g)?.name || g), extra = o => o.total - base;
   /* 1. Auswahl */
   let h = `<h2>Wie weit willst du verarbeiten?</h2><div class="card"><div class="sub" style="margin-top:0">Von „sofort verkaufen“ über „einfach verarbeitet“ (nur Rezepte direkt aus deinem Bestand) bis „bis zum Endprodukt“ (alles so weit weiterverarbeiten, wie es sich lohnt). Jede Stufe zeigt, was sie mehr bringt als die vorige und wie lange es dauert (alle Anlagen gleichzeitig). Verkauft wird hier alles auf einmal in einem Markt. Mit Warten in Portionen bringt der Verkauf mehr, siehe „Verkaufen“.</div>
+    <div class="row"><label>Ziel<select data-invgoal>${[[0, 'Maximaler Gewinn (alles, was sich lohnt)'], [20000, 'Ausgewogen: nur Schritte ab 20.000 Cr/Std'], [50000, 'Schneller: nur Schritte ab 50.000 Cr/Std'], [100000, 'Nur Top-Schritte ab 100.000 Cr/Std']].concat(invMinPh() && ![20000, 50000, 100000].includes(invMinPh()) ? [[invMinPh(), 'ab ' + fmt(invMinPh()) + ' Cr/Std']] : []).map(([v, l]) => `<option value="${v}"${v === invMinPh() ? ' selected' : ''}>${l}</option>`).join('')}</select></label><span class="rank">Cr/Std je Platz-Stunde Anlagenzeit. „Maximaler Gewinn“ holt alles raus, auch langsame Schritte. Mit einer Schwelle fallen Schritte weg, die weniger pro Stunde bringen; das Material wird dann verkauft oder schneller verarbeitet.</span></div>
     <div class="row slots"><span class="rank">Gleichzeitige Plätze:</span>${FAC.map(([w, l]) => `<label class="chk">${l}<input inputmode="numeric" data-slots="${esc(w)}" value="${slotsOf(w)}" aria-label="Plätze ${esc(w)}"></label>`).join('')}</div>`
     + (os.length > 1 ? `<input type="range" class="islider" min="0" max="${os.length - 1}" step="1" value="${sel}" data-invopt aria-label="Wie weit verarbeiten"><div class="islabels"><span>💰 sofort verkaufen</span><span>bis zum Endprodukt 🏁</span></div>` : '')
-    + `<div class="iopts">${os.map((o, i) => `<button class="iopt${i === sel ? ' on' : ''}" data-act="invOpt" data-i="${i}"><b>${optName(o, i, os.length)}</b><span class="big">${money(Math.round(o.total))}</span><span>${o.time ? '⏱ ' + fmtT(o.time) : 'sofort'}${o.plan.length ? ' · ' + fmt(o.plan.length) + ' Schritte' : ''}</span>${i ? `<span class="g">+${fmt(Math.round(o.total - os[i - 1].total))} Cr mehr als ${i === 1 ? 'sofort verkaufen' : 'die Stufe davor'}</span><span class="rank">Ergebnis: ${esc(optMade(o))}</span>` : '<span class="rank">alles direkt verkaufen, nichts herstellen</span>'}</button>`).join('')}</div></div>`;
+    + `<div class="iopts">${os.map((o, i) => `<button class="iopt${i === sel ? ' on' : ''}" data-act="invOpt" data-i="${i}"><b>${optName(o, i, os.length)}</b><span class="big">${money(Math.round(o.total))}</span><span>${o.time ? '⏱ ' + fmtT(o.time) : 'sofort'}${o.plan.length ? ' · ' + fmt(o.plan.length) + ' Schritte' : ''}</span>${o.time ? `<span class="rank">Ø ${fmt(Math.round((o.total - base) / o.time * 3600))} Cr/Std mehr</span>` : ''}${i ? `<span class="g">+${fmt(Math.round(o.total - os[i - 1].total))} Cr mehr als ${i === 1 ? 'sofort verkaufen' : 'die Stufe davor'}</span><span class="rank">Ergebnis: ${esc(optMade(o))}</span>` : '<span class="rank">alles direkt verkaufen, nichts herstellen</span>'}</button>`).join('')}</div></div>`;
   /* 2. Bilanz der gewählten Stufe */
   const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v}</b></div>`;
   h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit (parallel)', P.time ? fmtT(P.time) + `<small>${FAC.filter(([w]) => P.fac[w]).map(([w, l]) => l + ' ' + fmtT(P.fac[w])).join(' · ')} · nacheinander wären es ${fmtT(P.seq)}</small>` : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
     + `<div class="sub">Gebühren = Nutzungsgebühr der Anlage je Durchgang (Wiki), im Reinerlös schon abgezogen. Du brauchst sie als Bargeld vorab. Dein Bestand gilt als vorhanden, es zählen keine Einkaufskosten.${P.missing.length ? ` <span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span>` : ''}</div>`;
   /* Top 10 Produkte direkt aus dem Bestand */
-  const top = invTopCached();
-  if (top.length) h += `<details class="fold"${ui.open?.top === false ? '' : ' open'} data-fold="top"><summary><h2>Top ${fmt(top.length)} Produkte aus deinem Bestand <span class="rank">jedes für sich gerechnet, bestes Cr/Std oben</span></h2></summary><div class="tw"><table class="plan"><thead><tr><th>#</th><th>Produkt</th><th>Anlage</th><th>Menge</th><th>Zutaten</th><th>Gewinn</th><th>Zeit (1 Platz)</th><th>Cr/Std</th><th>Grenze</th></tr></thead><tbody>`
-    + top.map((x, i) => `<tr${P.plan.some(p => p.r === x.r) ? ' class="intop"' : ''}><td class="rank">${i + 1}</td><td><b>${esc(recName(x.r))}</b>${P.plan.some(p => p.r === x.r) ? ' <span class="rank">✓ im Plan</span>' : ''}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td>${fmt(x.k * (outsOf(x.r)[0].qty || 1))}× <span class="rank">(${fmt(x.k)} Durchg.)</span></td><td class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</td><td>${gain(Math.round(x.gain), ' Cr')}</td><td>${fmtT(x.t)}</td><td><b>${isFinite(x.ph) ? fmt(Math.round(x.ph)) : '–'}</b></td><td class="rank">${esc(x.why)}</td></tr>`).join('')
-    + `</tbody></table></div><div class="sub">Gewinn = Mehrerlös gegenüber dem direkten Verkauf der Zutaten, wenn du nur dieses Produkt herstellst (so viele, wie sich nach Marktformel lohnen). Produkte teilen sich Material, deshalb kombiniert der Plan unten die besten so, dass der Gesamtgewinn am größten ist.</div></details>`;
+  const topAll = invTopCached();
+  if (topAll.length) {
+    const TC = [['n', 'Produkt', x => recName(x.r), 1], ['w', 'Anlage', x => x.r.where, 1], ['k', 'Menge', x => x.k * (outsOf(x.r)[0].qty || 1), -1], ['gain', 'Gewinn', x => x.gain, -1], ['t', 'Zeit (1 Platz)', x => x.t, 1], ['ph', 'Cr/Std', x => x.ph, -1], ['why', 'Grenze', x => x.why, 1]];
+    const so = ui.topSort || {k: 'ph', d: -1}, col = TC.find(c => c[0] === so.k) || TC[5];
+    const sorted = [...topAll].sort((a, b) => { const va = col[2](a), vb = col[2](b); return (typeof va === 'string' ? va.localeCompare(vb, 'de') : va - vb) * so.d || b.ph - a.ph; });
+    const top = ui.topAll ? sorted : sorted.slice(0, 10), inPlan = x => P.plan.some(p => p.r === x.r);
+    const th = c => `<th><button class="lnk" data-act="topSort" data-k="${c[0]}" data-d="${c[3]}" title="sortieren">${c[1]}${c[0] === so.k ? (so.d < 0 ? ' ▼' : ' ▲') : ''}</button></th>`;
+    h += `<details class="fold"${ui.open?.top === false ? '' : ' open'} data-fold="top"><summary><h2>Top-Produkte aus deinem Bestand <span class="rank">jedes für sich gerechnet · Spaltenkopf klicken zum Sortieren</span></h2></summary><div class="tw"><table class="plan"><thead><tr><th>#</th>${th(TC[0])}${th(TC[1])}${th(TC[2])}<th>Zutaten</th>${th(TC[3])}${th(TC[4])}${th(TC[5])}${th(TC[6])}</tr></thead><tbody>`
+      + top.map((x, i) => `<tr><td class="rank">${i + 1}</td><td><b>${esc(recName(x.r))}</b>${inPlan(x) ? ' <span class="rank">✓ im Plan</span>' : ''}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td>${fmt(x.k * (outsOf(x.r)[0].qty || 1))}× <span class="rank">(${fmt(x.k)} Durchg.)</span></td><td class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</td><td>${gain(Math.round(x.gain), ' Cr')}</td><td>${fmtT(x.t)}</td><td><b>${isFinite(x.ph) ? fmt(Math.round(x.ph)) : '–'}</b></td><td class="rank">${esc(x.why)}</td></tr>`).join('')
+      + `</tbody></table></div>${topAll.length > 10 ? `<div class="row"><button class="lnk" data-act="topAll">${ui.topAll ? 'nur die besten 10 zeigen' : 'alle ' + fmt(topAll.length) + ' zeigen'}</button></div>` : ''}<div class="sub">Gewinn = Mehrerlös gegenüber dem direkten Verkauf der Zutaten, wenn du nur dieses Produkt herstellst (so viele, wie sich nach Marktformel lohnen). Produkte teilen sich Material, deshalb kombiniert der Plan unten die besten so, dass der Gesamtgewinn am größten ist.</div></details>`;
+  }
   /* 3. Produktionsplan: Phasen in der richtigen Reihenfolge, je Schritt woher die Zutaten kommen und wohin das Ergebnis geht */
   if (P.plan.length) h += planHtml(P, nm);
   else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
@@ -737,6 +753,7 @@ document.addEventListener('input', e => { if (e.target.dataset && e.target.datas
 document.addEventListener('change', e => {
   const d = e.target.dataset; if (!d) return;
   if (d.invdone !== undefined) { ui.invDone[d.invdone] = e.target.checked; invRefresh(); }
+  if (d.invgoal !== undefined) { const v = +e.target.value; if (v > 0) state.settings.minPh = v; else delete state.settings.minPh; save(); invRefresh(); }
   if (d.invvisit !== undefined) { const v = parseNum(e.target.value); if (v >= 0) state.settings[d.invvisit] = v; else delete state.settings[d.invvisit]; save(); invRefresh(); }
   if (d.slots !== undefined) { const v = Math.round(parseNum(e.target.value) || 0); state.settings.slots = state.settings.slots || {}; if (v >= 1 && v <= 20) state.settings.slots[d.slots] = v; else delete state.settings.slots[d.slots]; save(); invRefresh(); }
 });

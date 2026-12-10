@@ -103,6 +103,8 @@ document.addEventListener("click", e => {
   if (a === 'download') { download(); return; }
   if (a === 'calib') { calib(); return; }
   if (a === 'calDel') { delete state.nstock[t.dataset.id]; save(); render(); return; }
+  if (a === 'topSort') { const k = t.dataset.k, so = ui.topSort || {k: 'ph', d: -1}; ui.topSort = {k, d: so.k === k ? -so.d : +t.dataset.d}; invRefresh(); return; }
+  if (a === 'topAll') { ui.topAll = !ui.topAll; invRefresh(); return; }
   if (a === 'invOpt') { const i = +t.dataset.i, os = invOptCached(); if (os[i]) { ui.inv.dep = os[i].depth; invRefresh(); } return; }
   if (a === 'invClear') { state.inv = {}; ui.invNote = {}; ui.invMsg = ''; save(); render(); return; }
   if (a === 'invDel') { delete state.inv[t.dataset.id]; delete ui.invNote[t.dataset.id]; save(); render(); return; }
