@@ -99,3 +99,4 @@ ones define):
 They are classic scripts rather than ES modules on purpose: browsers refuse to load ES modules
 from a file opened by double-click, and this way the app keeps working without a web server.
 A new file goes into `index.html` at the right place in that order.
+Every `<script>` and the stylesheet carry `?v=N`: raise N on each release so browsers load the new files instead of a cached copy.

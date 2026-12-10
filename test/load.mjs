@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 const html = readFileSync(new URL('index.html', root), 'utf8');
-const files = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]).filter(f => f !== 'js/main.js');
+const files = [...html.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"><\/script>/g)].map(m => m[1]).filter(f => f !== 'js/main.js');
 if (!files.length) throw new Error('No <script src> tags found in index.html');
 const sources = files.map(f => [f, readFileSync(new URL(f, root), 'utf8')]);
 
