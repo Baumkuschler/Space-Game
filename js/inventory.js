@@ -41,12 +41,13 @@ function simplex(c, A, b) {
 }
 /* lam = Wert deiner Zeit in Cr je Sekunde Anlagenzeit: 0 = maximaler Gewinn, Infinity = nichts verarbeiten */
 /* maxDepth = wie weit verarbeitet wird: 1 = nur Rezepte direkt aus dem Bestand, 2 = auch deren Produkte weiter usw. */
-function planInv(lam = 0, maxDepth = Infinity) {
+/* opt.skip = Rezepte, die nicht verwendet werden dürfen; opt.quick = ohne Ablauf-Simulation (nur Gewinn) */
+function planInv(lam = 0, maxDepth = Infinity, opt = {}) {
   state.inv = state.inv || {}; state.base = state.base || {};
   const inv = {}, cache = {};
   for (const [g, q] of Object.entries(state.inv)) if (q > 0 && G(g)) inv[g] = q;
   const pr = g => (g in cache ? cache[g] : (cache[g] = invPrice(g)));
-  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0)));
+  const wh = ui.inv.wh, pool = new Set(RECS().filter(r => r.ing.length && recOk(r) && wh[r.where] !== false && outsOf(r).some(o => o.qty > 0) && !(opt.skip && opt.skip.has(r))));
   const avail = new Set(Object.keys(inv)), use = [];
   /* Stufe je Rezept: 1 + höchste Stufe seiner Zutaten (Bestand = Stufe 0) */
   const lay = new Map(Object.keys(inv).map(g => [g, 0])), rlay = new Map();
@@ -97,9 +98,9 @@ function planInv(lam = 0, maxDepth = Infinity) {
   const sells = Object.entries(stock).filter(([, q]) => q > 1e-9).map(([g, q]) => { const s = sellRev(g, pr(g), q); return {g, q, p: pr(g), rev: s.rev, avg: s.avg, last: s.last, left: q - s.sold}; }).sort((a, b) => (b.rev || 0) - (a.rev || 0));
   const secs = {}; plan.forEach(p => { secs[p.r.where] = (secs[p.r.where] || 0) + p.k * p.r.secs; });
   const gross = sells.reduce((s, x) => s + (x.rev || 0), 0);
-  const seq = Object.values(secs).reduce((a, b) => a + b, 0), sim = simPlan(plan, inv);
+  const seq = Object.values(secs).reduce((a, b) => a + b, 0), sim = opt.quick ? {time: 0, fac: {}, span: []} : simPlan(plan, inv);
   const planDepth = Math.max(0, ...plan.map(p => rlay.get(p.r) || 0));
-  return {lam, depthMax, planDepth, rlay, time: sim.time, seq, fac: sim.fac, inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
+  return {lam, depthMax, planDepth, rlay, span: sim.span, time: sim.time, seq, fac: sim.fac, inv, plan, fees, sells, secs, pr, cons, prod, base: Object.entries(inv).reduce((s, [g, q]) => s + (sellRev(g, pr(g), q).rev || 0), 0), gross, total: gross - fees, missing: [...new Set([...Object.keys(inv), ...sells.map(x => x.g)].filter(g => pr(g) == null))]};
 }
 /* Gleichzeitige Plätze je Anlage. Im Spiel (Alex, 12/2026): Fabrik und Raffinerie je 3, laufen parallel.
    Labor und Bordschmelze: Annahme, einstellbar. */
@@ -108,8 +109,8 @@ const slotsOf = w => { const v = (state.settings.slots || {})[w]; return v >= 1 
 /* Ablauf simulieren: jeder Platz arbeitet einen Durchgang nach dem anderen ab; ein Durchgang startet, sobald seine
    Zutaten da sind (Vorprodukte zuerst). Ergebnis: Gesamtdauer, wenn alle Anlagen gleichzeitig laufen. */
 function simPlan(plan, inv) {
-  if (!plan.length) return {time: 0, fac: {}};
-  const stock = {...inv}, left = plan.map(p => p.k), busy = {}, run = [], fac = {};
+  if (!plan.length) return {time: 0, fac: {}, span: []};
+  const stock = {...inv}, left = plan.map(p => p.k), busy = {}, run = [], fac = {}, span = plan.map(() => [null, 0]);
   let t = 0, guard = 0;
   const can = p => p.r.ing.every(i => (stock[i.good] || 0) + 1e-9 >= i.qty);
   for (;;) {
@@ -117,26 +118,51 @@ function simPlan(plan, inv) {
       const p = plan[i], w = p.r.where;
       while (left[i] > 0 && (busy[w] || 0) < slotsOf(w) && can(p)) {
         p.r.ing.forEach(x => { stock[x.good] -= x.qty; });
-        left[i]--; busy[w] = (busy[w] || 0) + 1; run.push({end: t + (p.r.secs || 0), p, w});
+        left[i]--; busy[w] = (busy[w] || 0) + 1; run.push({end: t + (p.r.secs || 0), p, w, i});
+        if (span[i][0] == null) span[i][0] = t;
       }
     }
     if (!run.length || ++guard > 200000) break;
     run.sort((a, b) => a.end - b.end);
     const nx = run[0].end;
-    while (run.length && run[0].end <= nx + 1e-9) { const j = run.shift(); t = j.end; busy[j.w]--; fac[j.w] = t; outsOf(j.p.r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty; }); }
+    while (run.length && run[0].end <= nx + 1e-9) { const j = run.shift(); t = j.end; busy[j.w]--; fac[j.w] = t; span[j.i][1] = t; outsOf(j.p.r).forEach(o => { stock[o.good] = (stock[o.good] || 0) + o.qty; }); }
   }
-  return {time: t, fac};
+  return {time: t, fac, span};
+}
+/* Kleinkram weglassen: Was bringt jeder Schritt wirklich? = Gewinn mit ihm − Gewinn, wenn das Rezept fehlt
+   (das LP verteilt das Material dann neu). Schritte, die weniger als min % des Mehrgewinns bringen, fliegen raus;
+   das Material geht an die besseren Rezepte oder wird verkauft. min 0 = nichts weglassen. */
+function stepGain(P, maxDepth, skip) {
+  return new Map(P.plan.map(p => [p.r, P.total - planInv(0, maxDepth, {skip: new Set([...skip, p.r]), quick: true}).total]));
+}
+function trimPlan(P, maxDepth, minPct) {
+  const skip = new Set(), dropped = [], full = P.total;
+  let g = stepGain(P, maxDepth, skip);
+  for (let round = 0; minPct > 0 && round < 15 && P.plan.length; round++) {
+    const thr = Math.max(0, P.total - P.base) * minPct / 100;
+    const small = P.plan.filter(p => g.get(p.r) < thr).sort((a, b) => g.get(a.r) - g.get(b.r));
+    if (!small.length) break;
+    let cut = small, Q = planInv(0, maxDepth, {skip: new Set([...skip, ...cut.map(p => p.r)])});
+    /* Rezepte, die sich gegenseitig ersetzen, haben einzeln kaum Wert: dann nur das kleinste weglassen */
+    if (cut.length > 1 && P.total - Q.total > cut.reduce((s, p) => s + Math.max(0, g.get(p.r)), 0) + thr) { cut = [small[0]]; Q = planInv(0, maxDepth, {skip: new Set([...skip, small[0].r])}); }
+    if (Q.error) break;
+    cut.forEach(p => { skip.add(p.r); dropped.push({r: p.r, k: p.k, d: g.get(p.r)}); });
+    P = Q; g = stepGain(P, maxDepth, skip);
+  }
+  return Object.assign(P, {gain: g, dropped, full});
 }
 /* Auswahl „mehr oder weniger verarbeiten“: Pläne für verschiedene Zeitwerte, nur solche, bei denen mehr Zeit auch mehr Gewinn bringt */
+const invMinPct = () => { const v = ui.inv.min ?? state.settings.invMin; return v == null || v === '' || !isFinite(+v) ? 1 : +v; };
 function invOptions() {
   /* Stufen nach Verarbeitungstiefe: 0 = alles direkt verkaufen, 1 = nur erste Verarbeitung, … bis zum Endprodukt.
    Eine Stufe erscheint nur, wenn sie mehr Reinerlös bringt als die vorige. */
   const top = planInv(0);
   if (top.error) return {error: true};
-  const out = [planInv(0, 0)];
+  const out = [planInv(0, 0)], minPct = invMinPct();
   for (let d = 1; d <= top.depthMax; d++) {
-    const p = d === top.depthMax ? top : planInv(0, d);
+    let p = d === top.depthMax ? top : planInv(0, d);
     if (p.error) return {error: true};
+    p = trimPlan(p, d === top.depthMax ? Infinity : d, minPct);
     p.depth = d;
     if (p.total > out[out.length - 1].total + Math.max(1, Math.abs(out[out.length - 1].total) * 0.002)) out.push(p);
   }
@@ -479,7 +505,7 @@ function invEdit(t) {
   const d = t.dataset;
   if (d.inv !== undefined) { const q = Math.max(0, Math.round(parseNum(t.value) || 0)); if (q) state.inv[d.inv] = q; else delete state.inv[d.inv]; delete ui.invNote[d.inv]; }
   else if (d.base !== undefined) { const v = parseNum(t.value); if (v > 0) state.base[d.base] = v; else delete state.base[d.base]; }
-  else if (d.invset !== undefined) ui.inv[d.invset] = t.value;
+  else if (d.invset !== undefined) { ui.inv[d.invset] = t.value; if (d.invset === 'min') state.settings.invMin = +t.value; }
   else if (d.invwh !== undefined) ui.inv.wh[d.invwh] = t.checked;
   save(); render();
 }
@@ -543,15 +569,10 @@ function invResults() {
   const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v}</b></div>`;
   h += `<h2>Ergebnis: ${optName(P, sel, os.length)}</h2><div class="kgrid">${kpi('Reinerlös', money(Math.round(P.total)), 'main')}${kpi('Mehr als direkt verkaufen', gain(Math.round(extra(P)), ' Cr'))}${kpi('Zeit (parallel)', P.time ? fmtT(P.time) + `<small>${FAC.filter(([w]) => P.fac[w]).map(([w, l]) => l + ' ' + fmtT(P.fac[w])).join(' · ')} · nacheinander wären es ${fmtT(P.seq)}</small>` : 'sofort')}${kpi('Gebühren vorab', money(P.fees))}${kpi('Verkaufserlös', money(Math.round(P.gross)))}</div>`
     + `<div class="sub">Gebühren = Nutzungsgebühr der Anlage je Durchgang (Wiki), im Reinerlös schon abgezogen. Du brauchst sie als Bargeld vorab. Dein Bestand gilt als vorhanden, es zählen keine Einkaufskosten.${P.missing.length ? ` <span class="u">Ohne Preis, nicht bewertet: ${esc(P.missing.map(g => G(g)?.name || g).join(', '))}</span>` : ''}</div>`;
-  /* 3. Produktionsplan als abhakbare Schrittliste */
-  if (P.plan.length) {
-    const pr = P.pr, val = (list, k) => list.reduce((s, x) => s + x.qty * k * (pr(x.good) || 0), 0);
-    const rows = P.plan.map((p, i) => { const add = val(outsOf(p.r), p.k) - val(p.r.ing, p.k) - p.k * (p.r.fee || 0), t = p.k * p.r.secs; return {...p, n: i + 1, add, t, ph: t > 0 ? add / t * 3600 : null, id: p.r.id || recName(p.r)}; });
-    const done = rows.filter(x => ui.invDone[x.id]).length;
-    h += `<h2>Produktionsplan <span class="rank">${fmt(done)} von ${fmt(rows.length)} erledigt</span></h2><div class="tw"><table class="plan"><thead><tr><th></th><th>#</th><th>Anlage</th><th>Herstellen</th><th>Zutaten → Ergebnis</th><th>Zeit</th><th>Gebühr</th><th>Mehrwert</th></tr></thead><tbody>`
-      + rows.map(x => `<tr class="${ui.invDone[x.id] ? 'done' : ''}"><td><input type="checkbox" data-invdone="${esc(x.id)}"${ui.invDone[x.id] ? ' checked' : ''} aria-label="erledigt"></td><td class="rank">${x.n}</td><td>${(FAC.find(f => f[0] === x.r.where) || [0, esc(x.r.where)])[1]}</td><td><b>${fmt(x.k)}× ${esc(recName(x.r))}</b></td><td><span class="rank">${x.r.ing.map(i => fmt(i.qty * x.k) + '× ' + nm(i.good)).join(', ')}</span><br>→ ${outsOf(x.r).map(o => fmt(o.qty * x.k) + '× ' + nm(o.good)).join(', ')}</td><td>${fmtT(x.t)}<br><span class="rank">${fmt(x.k)} Durchg.</span></td><td>${x.r.fee ? money(x.k * x.r.fee) : '–'}</td><td>${gain(Math.round(x.add), ' Cr')}${x.ph != null ? `<br><span class="rank">${fmt(Math.round(x.ph))} Cr/Std</span>` : ''}</td></tr>`).join('')
-      + `</tbody></table></div><div class="sub">Reihenfolge: Vorprodukte zuerst. Zeit je Schritt = alle Durchgänge auf einem Platz; mit mehreren Plätzen geht es entsprechend schneller. Mehrwert = Wert der Ergebnisse − Wert der Zutaten − Gebühr (Preis des ersten Stücks). Ein negativer Mehrwert bei einem Vorprodukt lohnt sich über den späteren Schritt, der es weiterverarbeitet. Häkchen merken sich, was du schon erledigt hast.</div>`;
-  } else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
+  /* 3. Produktionsplan: Phasen in der richtigen Reihenfolge, je Schritt woher die Zutaten kommen und wohin das Ergebnis geht */
+  if (P.plan.length) h += planHtml(P, nm);
+  else h += `<div class="hint">Bei dieser Stufe wird nichts verarbeitet: alles direkt verkaufen.</div>`;
+  if (sel > 0) h += trimHtml(P);
   /* Material-Bilanz */
   const mats = [...new Set([...Object.keys(P.inv), ...Object.keys(P.prod), ...Object.keys(P.cons)])].sort((a, b) => (P.inv[b] ? 1 : 0) - (P.inv[a] ? 1 : 0) || nm(a).localeCompare(nm(b), 'de'));
   h += `<details class="fold"${ui.open?.mat ? ' open' : ''} data-fold="mat"><summary><h2>Material-Bilanz</h2></summary><div class="tw"><table style="min-width:560px"><thead><tr><th>Material</th><th>Startbestand</th><th>Erzeugt</th><th>Verbraucht</th><th>\u00dcbrig (Verkauf)</th></tr></thead><tbody>${mats.map(g => `<tr><td>${nm(g)}${P.inv[g] ? '' : ' <span class="rank">(erzeugt)</span>'}</td><td>${cnt(P.inv[g] || 0)}</td><td>${cnt(P.prod[g] || 0)}</td><td>${cnt(P.cons[g] || 0)}</td><td><b>${cnt((P.inv[g] || 0) + (P.prod[g] || 0) - (P.cons[g] || 0))}</b></td></tr>`).join('')}</tbody></table></div></details>`;
@@ -560,6 +581,126 @@ function invResults() {
   return h;
 }
 
+/* Ablauf: Zutaten zuerst aus dem Bestand, dann aus den Schritten davor (in Plan-Reihenfolge).
+   Phase = 1 + höchste Phase der Schritte, die Zutaten liefern; Bestand = Phase 0. */
+function planFlow(P) {
+  const lots = {}, steps = P.plan.map((p, i) => ({...p, i, from: [], to: [], ph: 1, span: (P.span || [])[i]}));
+  for (const [g, q] of Object.entries(P.inv)) lots[g] = [{src: null, q}];
+  for (const s of steps) {
+    for (const ing of s.r.ing) {
+      let need = ing.qty * s.k;
+      for (const lot of lots[ing.good] || []) {
+        if (need <= 1e-9) break;
+        const t = Math.min(lot.q, need); if (t <= 1e-9) continue;
+        lot.q -= t; need -= t;
+        const f = s.from.find(x => x.good === ing.good && x.src === lot.src);
+        if (f) f.q += t; else s.from.push({good: ing.good, q: t, src: lot.src});
+        if (lot.src) { const o = lot.src.to.find(x => x.good === ing.good && x.dst === s); if (o) o.q += t; else lot.src.to.push({good: ing.good, q: t, dst: s}); s.ph = Math.max(s.ph, lot.src.ph + 1); }
+      }
+    }
+    outsOf(s.r).forEach(o => { if (o.qty > 0) (lots[o.good] = lots[o.good] || []).push({src: s, q: o.qty * s.k}); });
+  }
+  const g = r => (P.gain && P.gain.get(r)) ?? -Infinity;
+  const out = [...steps].sort((a, b) => a.ph - b.ph || g(b.r) - g(a.r) || a.i - b.i);
+  out.forEach((s, n) => { s.n = n + 1; });
+  return out;
+}
+/* Stationsbesuche: Alex verarbeitet mit dem Frachter, der im Belt gebraucht wird. Bei jedem Besuch werden alle freien Plätze
+   belegt (Vorprodukte zuerst, große Aufträge auf mehrere Plätze verteilt), dann geht es mindestens awayMin Minuten raus.
+   queue = Aufträge je Platz und Besuch (Annahme 1: ein Auftrag mit beliebig vielen Durchgängen je Platz). */
+const awayMin = () => { const v = +state.settings.awayMin; return v >= 0 && v <= 600 ? v : 45; };
+const queueOf = () => { const v = +state.settings.queue; return v >= 1 && v <= 50 ? Math.floor(v) : 1; };
+function visitPlan(P, steps, away = awayMin() * 60, Q = queueOf()) {
+  const stock = {...P.inv}, left = new Map(steps.map(s => [s, s.k])), slots = {}, visits = [], running = [];
+  const users = new Set(steps.filter(s => s.to.length));
+  const maxK = s => Math.min(left.get(s), ...s.r.ing.map(i => Math.floor((stock[i.good] || 0) / i.qty + 1e-9)));
+  let t = 0;
+  for (let guard = 0; guard < 200; guard++) {
+    /* fertige Aufträge abholen */
+    const got = {};
+    for (let i = running.length - 1; i >= 0; i--) if (running[i].end <= t + 1e-6) { const o = running.splice(i, 1)[0]; outsOf(o.s.r).forEach(x => { stock[x.good] = (stock[x.good] || 0) + x.qty * o.k; got[x.good] = (got[x.good] || 0) + x.qty * o.k; }); }
+    const starts = [];
+    for (const w of [...new Set(steps.map(s => s.r.where))]) {
+      const sl = slots[w] = slots[w] || Array.from({length: slotsOf(w)}, () => 0);
+      const free = sl.map((e, i) => i).filter(i => sl[i] <= t + 1e-6);
+      if (!free.length) continue;
+      /* Kandidaten: Vorprodukte zuerst, dann nach Arbeitszeit */
+      const cand = steps.filter(s => s.r.where === w && maxK(s) > 0).sort((a, b) => (users.has(b) - users.has(a)) || a.ph - b.ph || b.k * b.r.secs - a.k * a.r.secs);
+      const jobs = [];
+      for (const s of cand.slice(0, free.length * Q)) { const k = maxK(s); if (k <= 0) continue; s.r.ing.forEach(i => { stock[i.good] -= i.qty * k; }); left.set(s, left.get(s) - k); jobs.push({s, k}); }
+      if (!jobs.length) continue;
+      /* weniger Aufträge als Plätze: große Aufträge (ab 20 Min) teilen, damit alle Plätze arbeiten */
+      while (jobs.length < free.length) { jobs.sort((a, b) => b.k * b.s.r.secs - a.k * a.s.r.secs); const j = jobs[0]; if (j.k < 2 || j.k * j.s.r.secs < 1200) break; const h = Math.floor(j.k / 2); j.k -= h; jobs.push({s: j.s, k: h}); }
+      /* längste zuerst auf den Platz mit der geringsten Last */
+      jobs.sort((a, b) => b.k * b.s.r.secs - a.k * a.s.r.secs);
+      const load = free.map(i => ({i, end: t, n: 0}));
+      for (const j of jobs) {
+        const x = load.filter(l => l.n < Q).sort((a, b) => a.end - b.end)[0] || load.sort((a, b) => a.end - b.end)[0];
+        x.n++; x.end += j.k * j.s.r.secs;
+        starts.push({w, slot: x.i + 1, s: j.s, k: j.k, end: x.end}); running.push({s: j.s, k: j.k, end: x.end});
+      }
+      load.forEach(l => { sl[l.i] = l.end; });
+    }
+    visits.push({t, starts, got});
+    if (!running.length) break;
+    /* nächster Besuch: frühestens nach der Zeit draußen, sonst wenn der erste Auftrag fertig ist; ist dann noch nichts
+       Neues möglich, gleich bis zum Ende aller laufenden Aufträge warten */
+    const ends = running.map(r => r.end).sort((a, b) => a - b), more = [...left.values()].some(k => k > 0);
+    t = Math.max(t + away, more ? ends[0] : ends[ends.length - 1]);
+  }
+  return visits.filter((v, i) => v.starts.length || i === visits.length - 1);
+}
+function planHtml(P, nm) {
+  const steps = planFlow(P), nPh = Math.max(...steps.map(s => s.ph)), soldQ = Object.fromEntries(P.sells.map(x => [x.g, x.q]));
+  const fac = w => (FAC.find(f => f[0] === w) || [0, esc(w)])[1];
+  const id = s => s.r.id || recName(s.r), done = steps.filter(s => ui.invDone[id(s)]).length;
+  /* Grenze je Schritt: Zutat aufgebraucht, sonst würde mehr davon den Verkaufspreis zu weit drücken */
+  const why = s => {
+    const out = outsOf(s.r).filter(o => o.qty > 0), sold = out.some(o => !s.to.some(t => t.good === o.good) || soldQ[o.good] > 0.5);
+    const gone = s.r.ing.find(i => !(soldQ[i.good] > 0.5));
+    if (gone) return `${nm(gone.good)} ist damit aufgebraucht`;
+    return sold ? `mehr ${nm(out[0].good)} würde den Verkaufspreis zu weit drücken` : 'genau so viel, wie die nächsten Schritte brauchen';
+  };
+  /* Kurzfassung: Stationsbesuche */
+  const vs = visitPlan(P, steps), visitOf = new Map();
+  vs.forEach((v, n) => v.starts.forEach(x => { if (!visitOf.has(x.s)) visitOf.set(x.s, n + 1); }));
+  const made = P.sells.filter(x => !P.inv[x.g] && x.rev > 0).slice(0, 8);
+  let h = `<h2>So gehst du vor <span class="rank">${fmt(vs.length)} Besuche an der Station · ${fmt(done)} von ${fmt(steps.length)} Schritten erledigt</span></h2><div class="card guide">
+    <div class="row slots"><label class="chk">Mindestens draußen (Min)<input inputmode="numeric" data-invvisit="awayMin" value="${awayMin()}" aria-label="Minuten draußen"></label><label class="chk">Aufträge je Platz<input inputmode="numeric" data-invvisit="queue" value="${queueOf()}" aria-label="Aufträge je Platz"></label><span class="rank">Annahme: ein Auftrag je Platz (beliebig viele Durchgänge). Wenn das Spiel mehrere Aufträge hintereinander pro Platz annimmt, hier erhöhen.</span></div><ol>`;
+  vs.forEach((v, n) => {
+    const last = n === vs.length - 1, gotL = Object.entries(v.got).filter(([, q]) => q > 0);
+    const by = {}; v.starts.forEach(x => { (by[x.w] = by[x.w] || []).push(x); });
+    h += `<li><b>${n ? 'Besuch ' + (n + 1) + ' · nach ' + fmtT(v.t) : 'Besuch 1 · jetzt'}</b>`
+      + (gotL.length ? `<br><span class="rank">Abholen: ${gotL.map(([g, q]) => fmt(q) + '× ' + nm(g)).join(', ')}</span>` : '')
+      + Object.entries(by).map(([w, list]) => `<br>${fac(w)}: ${list.sort((a, b) => a.slot - b.slot).map(x => `<span class="${ui.invDone[id(x.s)] ? 'gdone' : ''}">Platz ${x.slot}: #${x.s.n} ${fmt(x.k)}× ${esc(recName(x.s.r))} <span class="rank">(${fmtT(x.k * x.s.r.secs)})</span></span>`).join(' · ')}`).join('')
+      + (last ? `<br><b>Alles fertig: verkaufen</b> ${made.map(x => `${fmt(x.q)}× ${nm(x.g)}`).join(', ')}${P.sells.length > made.length ? ' <span class="rank">und die Reste (siehe Verkaufsliste)</span>' : ''}`
+        : `<br><span class="rank">→ raus in den Belt, zurück in ${fmtT(vs[n + 1].t - v.t)}</span>`) + '</li>';
+  });
+  h += `</ol></div>`;
+  /* Tabelle nach Phasen */
+  h += `<div class="tw"><table class="plan"><thead><tr><th></th><th>#</th><th>Anlage</th><th>Herstellen</th><th>Zutaten (woher)</th><th>Ergebnis (wohin)</th><th>Zeit</th><th>Gebühr</th><th title="So viel weniger Gewinn hättest du ohne diesen Schritt (Material neu verteilt)">Bringt</th></tr></thead><tbody>`;
+  for (let ph = 1; ph <= nPh; ph++) {
+    if (nPh > 1) h += `<tr class="phase"><td colspan="9"><b>Phase ${ph}</b> · ${ph === 1 ? 'sofort starten, Zutaten aus deinem Bestand' : 'startet, sobald die Vorprodukte aus Phase ' + (ph - 1) + ' fertig sind'}</td></tr>`;
+    h += steps.filter(s => s.ph === ph).map(s => {
+      const t = s.k * s.r.secs, gn = P.gain ? P.gain.get(s.r) : null, ph_ = gn != null && t > 0 ? gn / t * 3600 : null;
+      const from = s.from.map(f => `${fmt(f.q)}× ${nm(f.good)} <span class="rank">${f.src ? '(aus #' + f.src.n + ')' : '(Bestand)'}</span>`).join(', ');
+      const to = outsOf(s.r).filter(o => o.qty > 0).map(o => {
+        const tot = o.qty * s.k, use = s.to.filter(x => x.good === o.good), used = use.reduce((a, x) => a + x.q, 0), rest = tot - used;
+        return `<b>${fmt(tot)}× ${nm(o.good)}</b>` + (use.length ? `<br><span class="rank">${use.map(x => `${fmt(x.q)} → #${x.dst.n} ${esc(recName(x.dst.r))}`).join('<br>')}${rest > 0.5 ? '<br>' + fmt(rest) + ' verkaufen' : ''}</span>` : ' <span class="rank">verkaufen</span>');
+      }).join('<br>');
+      const sp = visitOf.has(s) ? `<br><span class="rank">Start bei Besuch ${visitOf.get(s)}</span>` : '';
+      return `<tr class="${ui.invDone[id(s)] ? 'done' : ''}"><td><input type="checkbox" data-invdone="${esc(id(s))}"${ui.invDone[id(s)] ? ' checked' : ''} aria-label="erledigt"></td><td class="rank">#${s.n}</td><td>${fac(s.r.where)}</td><td><b>${fmt(s.k)}× ${esc(recName(s.r))}</b><br><span class="rank">${esc(why(s))}</span></td><td>${from}</td><td>${to}</td><td>${fmtT(t)} <span class="rank">· ${fmt(s.k)} Durchg.</span>${sp}</td><td>${s.r.fee ? money(s.k * s.r.fee) : '–'}</td><td>${gn == null ? '–' : gain(Math.round(gn), ' Cr')}${ph_ != null && gn > 0 ? `<br><span class="rank">${fmt(Math.round(ph_))} Cr/Std</span>` : ''}</td></tr>`;
+    }).join('');
+  }
+  return h + `</tbody></table></div><div class="sub">Reihenfolge: Phase für Phase, innerhalb einer Phase das Profitabelste zuerst. „#3“ verweist auf den Schritt, der das Vorprodukt liefert oder braucht. Zeit = alle Durchgänge auf einem Platz (bei den Besuchen auf mehrere Plätze verteilt). Bringt = so viel weniger Reinerlös hättest du ohne diesen Schritt (das Material würde dann anders verwendet oder verkauft), bei Vorprodukten samt allem, was daraus entsteht. Häkchen merken sich, was du schon erledigt hast.</div>`;
+}
+/* Weggelassene Kleinschritte und Einstellung */
+function trimHtml(P) {
+  const cur = invMinPct(), opts = [[0, 'nichts weglassen (rechnerisches Maximum)'], [0.5, 'unter 0,5 % des Mehrgewinns'], [1, 'unter 1 % des Mehrgewinns (Standard)'], [2, 'unter 2 %'], [5, 'unter 5 %']];
+  const sel = `<label>Kleine Schritte weglassen<select data-invset="min">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const d = P.dropped || [], lost = (P.full || P.total) - P.total;
+  return `<div class="card"><div class="row">${sel}</div>` + (d.length ? `<div class="sub">Weggelassen, weil sie kaum etwas bringen: ${d.map(x => `${esc(recName(x.r))} <span class="rank">(${fmt(Math.round(x.d))} Cr)</span>`).join(', ')}. Das Material geht stattdessen in die profitableren Schritte oder wird verkauft. Zusammen ${money(Math.round(Math.max(0, lost)))} weniger als das rechnerische Maximum, dafür ${fmt(d.length)} Schritte weniger.</div>` : `<div class="sub">Kein Schritt weggelassen.</div>`) + `</div>`;
+}
 /* Echtzeit: Ergebnis w\u00e4hrend des Tippens im Bestand neu berechnen (ohne den Fokus zu verlieren) */
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
@@ -576,5 +717,6 @@ document.addEventListener('input', e => { if (e.target.dataset && e.target.datas
 document.addEventListener('change', e => {
   const d = e.target.dataset; if (!d) return;
   if (d.invdone !== undefined) { ui.invDone[d.invdone] = e.target.checked; invRefresh(); }
+  if (d.invvisit !== undefined) { const v = parseNum(e.target.value); if (v >= 0) state.settings[d.invvisit] = v; else delete state.settings[d.invvisit]; save(); invRefresh(); }
   if (d.slots !== undefined) { const v = Math.round(parseNum(e.target.value) || 0); state.settings.slots = state.settings.slots || {}; if (v >= 1 && v <= 20) state.settings.slots[d.slots] = v; else delete state.settings.slots[d.slots]; save(); invRefresh(); }
 });
