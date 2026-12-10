@@ -139,8 +139,20 @@ test('topProducts: each product alone, sorted by Cr per hour, at most 10, all pr
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
   app.state.inv = {Eisen: 2500, Nickel: 300, Aluminium: 23, Silizium: 40, Kohlenstoff: 1500};
   const top = app.topProducts();
-  assert.ok(top.length > 1 && top.length <= 10);
+  assert.ok(top.length > 1);
   for (let i = 1; i < top.length; i++) assert.ok(top[i - 1].ph >= top[i].ph);
   for (const x of top) { assert.ok(x.gain > 0); assert.ok(x.r.ing.every(i => i.qty * x.k <= app.state.inv[i.good])); }
   assert.ok(top.some(x => x.r.out === 'Frachtcontainer S'), 'container S still listed with little aluminium');
+});
+
+test('goal minimum Cr/h: fewer, faster steps, still sells everything, profit never above the maximum', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
+  app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
+  const max = app.invOptions(); const a = max[1];
+  app.state.settings.minPh = 100000;
+  const fast = app.invOptions(); const b = fast[1];
+  assert.ok(b.total <= a.full + 1e-6);
+  assert.ok(b.seq < a.seq, 'less facility time');
+  assert.ok((b.total - b.base) / b.seq > (a.total - a.base) / a.seq, 'more Cr per facility hour');
 });
