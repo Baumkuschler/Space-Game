@@ -133,3 +133,14 @@ test('visitPlan: every pass started once, precursors before users, at least the 
     if (Q === 99) assert.ok(steps.filter(s => s.ph === 1).every(s => first.get(s) === 0), 'with a queue all of phase 1 starts at once');
   }
 });
+
+test('topProducts: each product alone, sorted by Cr per hour, at most 10, all profitable', () => {
+  app.state = app.defaults();
+  app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
+  app.state.inv = {Eisen: 2500, Nickel: 300, Aluminium: 23, Silizium: 40, Kohlenstoff: 1500};
+  const top = app.topProducts();
+  assert.ok(top.length > 1 && top.length <= 10);
+  for (let i = 1; i < top.length; i++) assert.ok(top[i - 1].ph >= top[i].ph);
+  for (const x of top) { assert.ok(x.gain > 0); assert.ok(x.r.ing.every(i => i.qty * x.k <= app.state.inv[i.good])); }
+  assert.ok(top.some(x => x.r.out === 'Frachtcontainer S'), 'container S still listed with little aluminium');
+});
