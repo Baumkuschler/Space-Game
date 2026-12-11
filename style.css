@@ -142,3 +142,4 @@ input.vstock{width:80px;min-height:36px;padding:4px 8px}
 
 .colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;margin:6px 0}
 table tr.best td { background: color-mix(in srgb, var(--ac) 14%, transparent); }
+.colnet{border-top:1px dashed var(--bd);margin-top:6px;padding-top:6px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}

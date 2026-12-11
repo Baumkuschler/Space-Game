@@ -32,3 +32,12 @@ test('colony: no clones without a clone center, ticks are saved in state', () =>
   assert.equal(app.sanitize({colony: 5}).colony.have && typeof app.sanitize({colony: 5}).colony.have, 'object');
   assert.match(app.renderColony(), /Stufe 3/);
 });
+
+test('colony corridor network: need per stage and what is missing', () => {
+  const n3 = app.colNetNeed(3, {k: 3, g: 60});
+  assert.equal(n3.k, 10); assert.equal(n3.g, 23); assert.equal(n3.missK, 7); assert.equal(n3.missG, 0);
+  assert.equal(app.colNetNeed(1, {k: 3, g: 60}).missK, 0);
+  assert.equal(app.colNetNeed(2, {k: 3, g: 60}).missK, 3);
+  app.state = app.defaults(); app.colNetSet('k', '3'); app.colNetSet('g', 60);
+  assert.equal(app.state.colony.net.k, 3); assert.equal(app.state.colony.net.g, 60);
+});
