@@ -222,6 +222,7 @@ function sanitize(s) {
   if (s.val && typeof s.val === 'object' && !Object.keys(s.inv).length) s.inv = s.val;
   delete s.val;
   s.base = s.base && typeof s.base === 'object' ? s.base : {};
+  s.colony = s.colony && typeof s.colony === 'object' && s.colony.have && typeof s.colony.have === 'object' ? s.colony : {have: {}};
   /* alte Markttiefe-Kalibrierung (geometrisches Modell) passt nicht zur gemessenen Lagerformel */
   delete s.depth; if (s.settings) delete s.settings.depthCr;
   s.nstock = s.nstock && typeof s.nstock === 'object' ? s.nstock : {};

@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from './load.mjs';
+
+const app = load();
+
+test('colony stages: 9, 20 and 35 buildings in total', () => {
+  const st = app.colItems();
+  assert.equal(JSON.stringify(st.map(s => s.items.length)), '[9,11,15]');
+  const ids = st.flatMap(s => s.items.map(x => x.id));
+  assert.equal(new Set(ids).size, 35);
+  assert.equal(ids.filter(i => i.startsWith('pod#')).length, 12);
+});
+
+test('colony balance of the full build: power positive, clones cover the work slots', () => {
+  const have = {};
+  for (const s of app.colItems()) for (const x of s.items) have[x.id] = true;
+  const b = app.colBalance(have);
+  assert.equal(b.n, 35);
+  assert.equal(b.kw, 148);
+  assert.ok(Math.abs(b.need - 45) < 1e-9);
+  assert.ok(Math.abs(b.clones - 46.8) < 1e-9);
+});
+
+test('colony: no clones without a clone center, ticks are saved in state', () => {
+  assert.equal(app.colBalance({'pod#1': true}).clones, 0);
+  app.state = app.defaults();
+  app.colSet('admin#1', true);
+  assert.equal(app.state.colony.have['admin#1'], true);
+  app.colSet('admin#1', false);
+  assert.equal(app.state.colony.have['admin#1'], undefined);
+  assert.equal(app.sanitize({colony: 5}).colony.have && typeof app.sanitize({colony: 5}).colony.have, 'object');
+  assert.match(app.renderColony(), /Stufe 3/);
+});

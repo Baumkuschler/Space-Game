@@ -139,3 +139,5 @@ input.vstock{width:80px;min-height:36px;padding:4px 8px}
 .seg .tab{flex:1 1 220px;min-height:64px;border-radius:14px;font-size:1.05rem;font-weight:600;padding:8px 18px;line-height:1.35}
 .seg .tab .rank{font-weight:400}
 .seg .tab.on .rank{color:var(--acx);opacity:.85}
+
+.colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;margin:6px 0}
