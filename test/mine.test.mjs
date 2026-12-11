@@ -11,5 +11,7 @@ test('Was abbauen: tau Ceti rechnet seine drei Erze, Eisen-Nickel-Erz vorn, Best
   assert.deepEqual(A.state.inv, {Eisen: 5});
   assert.equal(R.rows[0].g, 'Eisen-Nickel-Erz');
   for (const r of R.rows) { assert.ok(r.max >= r.one - 1 && r.one >= r.raw - 1, r.g); }
-  assert.ok(R.mix && R.mix.total >= R.rows[0].max - 1);
+  assert.ok(R.mix && R.mix.max / R.mix.mt >= R.rows[0].max / R.rows[0].mt - 1e-6);
+  const si = R.rows.find(r => r.g === 'Silikatgestein'), ki = R.rows.find(r => r.g === 'Kohlenstoff-Erz');
+  assert.equal(si.mt * 1.5, ki.mt);  /* 60 statt 40 m³ je Zyklus */
 });
