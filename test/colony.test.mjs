@@ -35,10 +35,12 @@ test('colony: no clones without a clone center, ticks are saved in state', () =>
 
 test('colony corridor network: need per stage and what is missing', () => {
   const n3 = app.colNetNeed(3, {k: 3, g: 60});
-  assert.equal(n3.k, 5); assert.equal(n3.g, 9); assert.equal(n3.missK, 2); assert.equal(n3.missG, 0);
+  assert.equal(n3.k, 5); assert.equal(n3.g, 45); assert.equal(n3.missK, 2); assert.equal(n3.missG, 0);
   assert.equal(app.colNetNeed(1, {k: 3, g: 60}).missK, 0);
   assert.equal(app.colNetNeed(2, {k: 3, g: 60}).missK, 1);
-  assert.equal(app.colNetNeed(1, {k: 0, g: 0}).g, 4); assert.equal(app.colNetNeed(2, {k: 0, g: 0}).g, 7);
+  assert.equal(app.colNetNeed(1, {k: 0, g: 0}).g, 17); assert.equal(app.colNetNeed(2, {k: 0, g: 0}).g, 33);
+  assert.equal(app.colNetNeed(3, {seg: 1, spur: 0}).g, 9); assert.equal(app.colNetNeed(3, {k: 3, g: 40, seg: 5, spur: 2}).missG, 46 + 35 - 40 - 36 + 36);
   app.state = app.defaults(); app.colNetSet('k', '3'); app.colNetSet('g', 60);
   assert.equal(app.state.colony.net.k, 3); assert.equal(app.state.colony.net.g, 60);
+  app.colNetSet('seg', '4'); assert.equal(app.state.colony.net.seg, 4); assert.equal(app.state.colony.net.k, 3);
 });
