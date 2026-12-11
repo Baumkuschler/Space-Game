@@ -192,6 +192,7 @@ document.addEventListener("change", e => {
   if (d.shslot !== undefined || d.shrun !== undefined || d.shset !== undefined) { shipChange(t); return; }
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; try { localStorage.setItem('sg_loc', ui.loc); } catch (e) {} render(); return; }
+  if (d.mine !== undefined) { const v = parseNum(t.value), k = d.mine === 'rate' ? 'mineRate' : 'mineCargo'; if (v > 0) state.settings[k] = v; else delete state.settings[k]; save(); render(); return; }
   if (d.mk !== undefined) { ui.mk[d.mk] = d.mk === 'maxIng' ? +t.value : t.value; render(); return; }
   if (d.pf !== undefined) { ui.pf[d.pf] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }
