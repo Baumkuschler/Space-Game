@@ -126,6 +126,7 @@ function renderColony() {
   return `<h2>🌱 Kolonie</h2>${status}${stages}
   <details class="card"><summary><b>Gebäude: Strom, Arbeitsplätze, Leistung</b></summary>${bt}
     <div class="sub">Bausätze gibt es nur in 40 Eridani B (kaufen oder in der Fabrik bauen). tau Ceti kauft sie nur an. Limit 35 Gebäude; ob Gangstücke mitzählen, ist offen.</div></details>
+  <details class="card" open><summary><b>Produktionsübersicht: was woraus entsteht</b></summary>${colFlowSvg()}<div class="sub">Pro Gebäude und Stunde bei voller Besetzung. Strom (Solarfeld +135 kW), Atemluft (Luftkuppel) und Arbeiter (Klonzentrum) brauchen alle Arbeitsgebäude. Labor- und Raffinerie-Rezepte laufen auf der Station, nicht in der Kolonie. Biomasse-Startkultur (für ein selbstgebautes Klonzentrum) = 16 Protein + 16 Klone + 3 Heilkraut. Expeditionen startest du an der Forschungsstation; die Klone kommen aus dem Inventar der Liftstation.</div></details>
   <details class="card" open><summary><b>Anordnungsplan: von innen (Stufe 1) nach außen (Stufe 3)</b></summary><div class="sub" style="color:var(--bad)"><b>Nur Schema, nicht maßstabsgetreu:</b> Die Grafik zeigt Reihenfolge und welches Gebäude an welchem Knoten hängt. Abstände und Gangstück-Zahlen stimmen nicht mit den echten Größen überein (Solarfelder und Klonzentrum sind viel größer). Ein maßstabsgetreuer Plan folgt, sobald die Maße aus dem Spiel gemessen sind.</div>${colPlanSvg()}
     ${[1, 2, 3].map(n => `<div class="sub" style="margin-top:8px"><b>Stufe ${n}:</b></div><ol style="margin:4px 0">${COL_STEPS[n].map(x => `<li>${x}</li>`).join('')}</ol>`).join('')}
     <div class="sub"><b>Wofür die Kuppel:</b> Gebäude mit Arbeitern (Gewächshäuser, Pumpen, Mühle, Insektenfarm, Mischanlage, Abbau-Fahrzeug) arbeiten nur im grünen Luftkreis einer Kuppel. Verwaltung, Klonzentrum, Klonkammern und Solarfelder haben keine Arbeiter und dürfen draußen stehen (Annahme). Jede Kuppel ist zugleich eine 4er-Kreuzung, ersetzt also einen Knoten. <b>Material:</b> bis Stufe 3 insgesamt 4 Kuppeln, 5 Gangknoten und je nach Abstand rund 45 Gangstücke (siehe Status oben). Damit 4 Kuppeln ins Limit von 35 passen, plant der Endausbau 4 Pumpen und 3 Solarfelder statt 6 und 4.</div></details>
@@ -203,5 +204,40 @@ function colPlanSvg() {
     s += `<circle cx="${px}" cy="${py}" r="14" fill="${col[st]}"/><text x="${px}" y="${py + 4}" fill="#fff" font-size="10" text-anchor="middle">${i + 1}</text>`; }
   s += `<rect x="${ax - 55}" y="${cy - 30}" width="110" height="60" rx="10" fill="#5d4037" stroke="#fff"/><text x="${ax}" y="${cy - 3}" fill="#fff" font-size="12" text-anchor="middle">Verwaltungs-</text><text x="${ax}" y="${cy + 13}" fill="#fff" font-size="12" text-anchor="middle">zentrum</text>`;
   s += `<g font-size="12" fill="currentColor"><rect x="14" y="${H - 30}" width="14" height="14" fill="${col[1]}"/><text x="34" y="${H - 19}">Stufe 1 (innen)</text><rect x="150" y="${H - 30}" width="14" height="14" fill="${col[2]}"/><text x="170" y="${H - 19}">Stufe 2</text><rect x="240" y="${H - 30}" width="14" height="14" fill="${col[3]}"/><text x="260" y="${H - 19}">Stufe 3 (außen)</text><rect x="372" y="${H - 31}" width="26" height="16" rx="8" fill="#ffb300"/><text x="385" y="${H - 19}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text><text x="406" y="${H - 19}" fill="#78909c">= Stücke je Abschnitt · Punkt am Gebäude = Stücke beim Aufstellen (Straße + Anschluss) · Schätzwerte · grün = Luftkreis</text></g></svg>`;
+  return s;
+}
+
+/* Produktionsübersicht (Fluss): Quellen → Kolonie-Gebäude → Produkte. Werte aus Spielkatalog 0.6.1, Strom/Plätze im Spiel bestätigt 11.12. */
+const COL_FLOW = {
+  excav: [100, 130, 'Abbau-Fahrzeug', '67,2 Rohboden/h', 'b'], pump: [100, 300, 'Wasserpumpe', '12,1 Wasser/h · 8 Pl.', 'b'],
+  seed: [100, 440, 'Saatgut', 'Kauf, kommt fast ganz zurück', 's'], mixer: [330, 130, 'Mischanlage', '→ 67,2 Fruchtb. Erde/h', 'b'],
+  gh: [560, 300, 'Gewächshaus', '12 Weizen · 7,2 Kraut · 14,4 Hanf', 'b'], insect: [790, 130, 'Insektenfarm', '33,6 Reste → 26 Prot. + 16,8 Dünger', 'b'],
+  mill: [790, 245, 'Mühle', '12 Weizen → 12 Schrot', 'b'], pod: [1020, 130, 'Klonkammer', '3,9 Klone/h (je 1 Protein)', 'b'],
+  cc: [1250, 130, 'Klonzentrum', '30 Plätze · max. 5 Kammern', 'b'],
+  whisky: [1150, 255, 'Erd-Whisky', 'Labor: 3 Schrot + 7 Wasser', 'p'], fuel: [1150, 310, 'Bio-Treibstoff', 'Raff.: 1 Schrot + 1 Wasser → 8', 'p'],
+  boost: [1150, 385, 'Booster (4 Sorten)', 'Labor: 7 Kraut + 7 Wasser', 'p'], med: [1150, 440, 'Medizinkisten', 'Labor: 7 Kraut + 7 Wasser → 3', 'p'],
+  plates: [1150, 510, 'Strukturplatten', '1 Hanf + 2 Schlacke', 'p'],
+};
+const COL_EDGES = [['excav', 'mixer', 'Rohboden'], ['mixer', 'gh', 'Erde'], ['pump', 'gh', 'Wasser'], ['seed', 'gh', 'Saat'], ['gh', 'insect', 'Pflanzenreste'],
+  ['insect', 'pod', 'Protein'], ['pod', 'cc', 'Klone'], ['gh', 'mill', 'Weizen'], ['mill', 'whisky', 'Schrot'], ['mill', 'fuel', ''], ['gh', 'boost', 'Heilkraut'],
+  ['gh', 'med', ''], ['gh', 'plates', 'Hanf']];
+function colFlowSvg() {
+  const W = 1360, H = 580, bw = 170, bh = 46, fill = {b: '#37474f', s: '#2e7d32', p: '#6d4c41'};
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:${W}px;font-family:system-ui,sans-serif"><defs><marker id="colArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#90a4ae"/></marker></defs>`;
+  const edge = (a, b, t) => {
+    const [x1, y1] = COL_FLOW[a], [x2, y2] = COL_FLOW[b], side = x2 > x1 + 10;
+    const sx = side ? x1 + bw / 2 : x1, sy = side ? y1 : y1 + (y2 > y1 ? bh / 2 : -bh / 2);
+    const ex = side ? x2 - bw / 2 : x2, ey = side ? y2 : y2 + (y2 > y1 ? -bh / 2 : bh / 2);
+    const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+    return `<path d="M${sx},${sy} C${mx},${sy} ${mx},${ey} ${ex},${ey}" fill="none" stroke="#90a4ae" stroke-width="2.5" marker-end="url(#colArr)"/>` + (t ? `<text x="${mx}" y="${my - 6}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".8">${t}</text>` : '');
+  };
+  COL_EDGES.forEach(e => { s += edge(...e); });
+  const [ix, iy] = COL_FLOW.insect, [mx2, my2] = COL_FLOW.mixer;
+  s += `<path d="M${ix},${iy - bh / 2} C${ix},${iy - 95} ${mx2},${my2 - 95} ${mx2},${my2 - bh / 2}" fill="none" stroke="#8bc34a" stroke-width="2.5" marker-end="url(#colArr)"/><text x="${(ix + mx2) / 2}" y="${iy - 78}" font-size="11" text-anchor="middle" fill="#8bc34a">Dünger (oder Schlacke)</text>`;
+  const [cx, cy] = COL_FLOW.cc;
+  s += `<path d="M${cx},${cy + bh / 2} L${cx},${cy + 70}" stroke="#90a4ae" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#colArr)"/><text x="${cx}" y="${cy + 86}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".8">Arbeiter für alle Gebäude (Klon lebt 3 h)</text>`;
+  for (const [x, y, n, d, t] of Object.values(COL_FLOW))
+    s += `<rect x="${x - bw / 2}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="8" fill="${fill[t]}"/><text x="${x}" y="${y - 5}" fill="#fff" font-size="12.5" font-weight="bold" text-anchor="middle">${n}</text><text x="${x}" y="${y + 13}" fill="#e0e0e0" font-size="10" text-anchor="middle">${d}</text>`;
+  s += `<g font-size="12" fill="currentColor"><rect x="14" y="${H - 26}" width="14" height="14" fill="${fill.b}"/><text x="34" y="${H - 15}">Kolonie-Gebäude</text><rect x="170" y="${H - 26}" width="14" height="14" fill="${fill.s}"/><text x="190" y="${H - 15}">Einkauf</text><rect x="270" y="${H - 26}" width="14" height="14" fill="${fill.p}"/><text x="290" y="${H - 15}">Weiterverarbeitung auf der Station</text></g></svg>`;
   return s;
 }
