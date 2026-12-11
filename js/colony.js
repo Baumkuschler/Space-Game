@@ -92,6 +92,12 @@ function renderColony() {
   return `<h2>🌱 Kolonie</h2>${status}${stages}
   <details class="card"><summary><b>Gebäude: Strom, Arbeitsplätze, Leistung</b></summary>${bt}
     <div class="sub">Bausätze gibt es nur in 40 Eridani B (kaufen oder in der Fabrik bauen). tau Ceti kauft sie nur an. Limit 35 Gebäude; ob Gangstücke mitzählen, ist offen.</div></details>
+  <details class="card" open><summary><b>Anordnungsplan für alle 35 Gebäude</b></summary>${colPlanSvg()}
+    <ul><li>Eine gerade Hauptstraße vom Verwaltungszentrum nach Osten, zwischen zwei Knoten je 2 Gangstücke. An jedem Knoten links und rechts ein Gebäude.</li>
+    <li>Die Luftkuppel sitzt in der Mitte, alle Gebäude mit Arbeitern (Gewächshäuser, Pumpen, Mühle, Insektenfarm, Mischanlage, Abbau-Fahrzeug) liegen höchstens 3 Knoten von ihr entfernt. Solarfelder (ohne Arbeiter) liegen außen.</li>
+    <li>Am Ende der Straße das Klonzentrum, die Klonkammern docken rundherum direkt an.</li>
+    <li>Bedarf: 9 Gangknoten, 1 Luftkuppel, etwa 22 Gangstücke. Knoten für Stufe 3 kannst du später in den fertigen Gang setzen, also gleich die ganze Straße legen.</li>
+    <li><b>Annahmen:</b> Reichweite der Kuppel unbekannt. Arbeiten Gebäude am Rand nicht, tausch Pumpe 6 gegen eine 2. Luftkuppel bei Knoten 8. Wenn das Klonzentrum weniger als 12 Anschlüsse hat, hängst du die übrigen Kammern an einen Knoten daneben.</li></ul></details>
   <details class="card" open><summary><b>Anschließen: Gangnetz, Knoten, Luftkuppeln</b></summary><ul>
     <li><b>„Kein freier Anschluss in der Nähe“:</b> Setz einen Gangknoten in einen bestehenden Gang, das gibt zwei neue Anschlüsse. „Gang“ darüber macht ihn wieder zum geraden Stück.</li>
     <li><b>Gangstück</b> (790 Cr): gerades Stück, verlängert das Netz. <b>Gangknoten</b> (7.900 Cr): 4 Anschlüsse, hier verzweigt das Netz.</li>
@@ -116,4 +122,41 @@ function renderColony() {
 function colSet(id, on) {
   state.colony = state.colony || {have: {}};
   if (on) state.colony.have[id] = true; else delete state.colony.have[id];
+}
+/* Anordnungsplan: eine Hauptstraße vom Verwaltungszentrum nach Osten, je Knoten links/rechts ein Gebäude.
+   Annahmen: Gebäude docken an einen Knoten-Anschluss, Luftkuppel in der Mitte reicht für die Arbeitsgebäude,
+   Klonkammern docken direkt am Klonzentrum an (bis zu 12). Zahl = Stufe. */
+const COL_PLAN = [
+  ['K', ['Solarfeld 1', 1], ['Solarfeld 2', 2]],
+  ['K', ['Pumpe 1', 1], ['Pumpe 2', 2]],
+  ['K', ['Gewächshaus Weizen', 1], ['Mühle', 1]],
+  ['K', ['Gewächshaus Kraut 1', 2], ['Gewächshaus Kraut 2', 2]],
+  ['D', ['Gewächshaus Kraut 3', 3], ['Insektenfarm', 2]],
+  ['K', ['Gewächshaus Kraut 4', 3], ['Gewächshaus Kraut 5', 3]],
+  ['K', ['Mischanlage', 2], ['Abbau-Fahrzeug', 2]],
+  ['K', ['Pumpe 3', 3], ['Pumpe 4', 3]],
+  ['K', ['Pumpe 5', 3], ['Pumpe 6', 3]],
+  ['K', ['Solarfeld 3', 3], ['Solarfeld 4', 3]],
+];
+function colPlanSvg() {
+  const dx = 104, x0 = 120, y = 190, W = x0 + dx * (COL_PLAN.length + 1) + 170, H = 380;
+  const col = {1: '#2e7d32', 2: '#1565c0', 3: '#8e24aa'};
+  const box = (x, yy, [t, s]) => { const [a, b] = t.startsWith('Gewächshaus ') ? ['Gewächshaus', t.slice(12)] : [t, '']; return `<rect x="${x - 46}" y="${yy}" width="92" height="46" rx="7" fill="${col[s]}" opacity=".9"/><text x="${x}" y="${yy + (b ? 19 : 27)}" fill="#fff" font-size="11" text-anchor="middle">${a}</text>${b ? `<text x="${x}" y="${yy + 34}" fill="#fff" font-size="11" text-anchor="middle">${b}</text>` : ''}`; };
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:${W}px;font-family:system-ui,sans-serif"><rect x="${x0 + dx * 1.5}" y="40" width="${dx * 7}" height="${H - 80}" rx="14" fill="#29b6f6" opacity=".08" stroke="#29b6f6" stroke-dasharray="6 6"/>`;
+  const xe = x0 + dx * (COL_PLAN.length + 1) - 10;
+  s += `<line x1="${x0}" y1="${y}" x2="${xe}" y2="${y}" stroke="#9aa4b2" stroke-width="10" stroke-linecap="round"/>`;
+  s += `<rect x="20" y="${y - 40}" width="${x0 - 30}" height="80" rx="10" fill="#5d4037"/><text x="${(x0 - 10) / 2 + 10}" y="${y - 4}" fill="#fff" font-size="12" text-anchor="middle">Verwaltungs-</text><text x="${(x0 - 10) / 2 + 10}" y="${y + 12}" fill="#fff" font-size="12" text-anchor="middle">zentrum</text>`;
+  COL_PLAN.forEach(([k, n, so], i) => {
+    const x = x0 + dx * (i + 1);
+    s += `<line x1="${x}" y1="${y - 70}" x2="${x}" y2="${y + 70}" stroke="#9aa4b2" stroke-width="6"/>`;
+    s += k === 'D' ? `<circle cx="${x}" cy="${y}" r="20" fill="#29b6f6" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 4}" font-size="10" text-anchor="middle" fill="#00334d">Kuppel</text>`
+      : `<rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="4" fill="#cfd8dc" stroke="#455a64"/><text x="${x}" y="${y + 4}" font-size="10" text-anchor="middle" fill="#263238">K${i + 1 - (i >= 4 ? 1 : 0)}</text>`;
+    s += box(x, y - 120, n) + box(x, y + 74, so);
+    if (i < COL_PLAN.length) s += `<text x="${x - dx / 2}" y="${y - 10}" font-size="9" text-anchor="middle" fill="#78909c">2 Gänge</text>`;
+  });
+  const xc = xe + 70;
+  s += `<rect x="${xc - 55}" y="${y - 32}" width="110" height="64" rx="32" fill="#6d4c41"/><text x="${xc}" y="${y - 2}" fill="#fff" font-size="12" text-anchor="middle">Klonzentrum</text><text x="${xc}" y="${y + 14}" fill="#fff" font-size="10" text-anchor="middle">+12 Klonkammern</text>`;
+  s += `<text x="${xc}" y="${y - 50}" font-size="10" text-anchor="middle" fill="#78909c">Kammern 1–2 (St. 1), 3–6 (St. 2), 7–12 (St. 3)</text>`;
+  s += `<g font-size="11"><rect x="20" y="${H - 28}" width="14" height="14" fill="${col[1]}"/><text x="40" y="${H - 17}">Stufe 1</text><rect x="110" y="${H - 28}" width="14" height="14" fill="${col[2]}"/><text x="130" y="${H - 17}">Stufe 2</text><rect x="200" y="${H - 28}" width="14" height="14" fill="${col[3]}"/><text x="220" y="${H - 17}">Stufe 3</text><text x="300" y="${H - 17}" fill="#78909c">K = Gangknoten (4 Anschlüsse), blau hinterlegt = angenommene Reichweite der Luftkuppel</text></g></svg>`;
+  return s;
 }
