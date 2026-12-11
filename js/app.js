@@ -94,7 +94,7 @@ document.addEventListener("click", e => {
   if (a === 'gsGo') return gsGo(t);
   if (/^sh[A-Z]/.test(a)) return shipClick(a, t);
   if (a === 'invAdd') return invAdd();
-  if (a === 'colAll' || a === 'colNone') { const s = colItems().find(x => x.n === +t.dataset.s); if (s) s.items.forEach(x => colSet(x.id, a === 'colAll')); save(); render(); return; }
+  if (a === 'colAll' || a === 'colNone') { const s = colItems().find(x => x.n === +t.dataset.s); if (s) { s.items.forEach(x => colSet(x.id, a === 'colAll')); colSet('net#' + s.n, a === 'colAll'); } save(); render(); return; }
   if (a === 'valSt') { ui.valSt = t.dataset.id; const el = document.getElementById('val-results'); if (el) el.innerHTML = valResults(); return; }
   if (a === 'invView') { ui.invView = t.dataset.v; try { localStorage.setItem('sg_invview', ui.invView); } catch (e) {} render(); return; }
   if (a === 'more') { ui.more[t.dataset.key] = true; render(); return; }
@@ -176,6 +176,7 @@ document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if 
 document.addEventListener("change", e => {
   const t = e.target, d = t.dataset;
   if (d.col) { colSet(d.col, t.checked); save(); render(); return; }
+  if (d.colnet) { colNetSet(d.colnet, t.value); save(); render(); return; }
   if (d.restore !== undefined) {
     const f = t.files && t.files[0]; if (!f) return;
     f.text().then(txt => { ui.json = txt; ui.tab = 'data'; render(); document.querySelector('[data-act="import"]').click(); }, () => toast("Datei nicht lesbar."));

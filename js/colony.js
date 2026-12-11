@@ -58,14 +58,25 @@ const COL_KITS = [
   ['Klonzentrum', 126360, 151562, 12, '33 / 20 / 50', 0, 16],
   ['Wasserpumpe', 84054, 93546, 8, '39 / 20 / 50', 0, 11],
 ];
+/* Gangnetz je Stufe (neu dazu): [Gangknoten, Gangstücke], passend zum Anordnungsplan */
+const COL_NET = {1: [2, 7], 2: [4, 8], 3: [4, 8]};
+/* Bedarf bis einschließlich Stufe n, Bestand aus state.colony.net, fehlende Menge */
+function colNetNeed(n, stock) {
+  let k = 0, g = 0; for (let i = 1; i <= n; i++) { k += COL_NET[i][0]; g += COL_NET[i][1]; }
+  const sk = (stock && stock.k) || 0, sg = (stock && stock.g) || 0;
+  return {k, g, missK: Math.max(0, k - sk), missG: Math.max(0, g - sg)};
+}
 function renderColony() {
   const have = colHave(), st = colItems(), bal = colBalance(have);
   const stages = st.map(s => {
-    const done = s.items.filter(x => have[x.id]).length, all = done === s.items.length;
+    const net = colNetNeed(s.n, state.colony && state.colony.net), nid = 'net#' + s.n, nk = COL_NET[s.n];
+    const done = s.items.filter(x => have[x.id]).length, all = done === s.items.length && !!have[nid];
     const rows = s.items.map(x => `<label class="chk"><input type="checkbox" data-col="${x.id}"${have[x.id] ? ' checked' : ''}> ${esc(COL_B[x.k][0])} <span class="rank">#${x.i}</span></label>`).join('');
     return `<div class="card"${all ? ' style="border-color:var(--ok)"' : ''}><h3 style="margin:0 0 4px">${all ? '✅' : '⬜'} Stufe ${s.n}: ${s.t} <span class="pill${all ? ' ok' : ''}">${done} / ${s.items.length}</span> <span class="pill">${s.ph} Cr/h</span></h3>
       <div class="sub" style="margin-top:0">${s.txt}</div>
       <div class="colgrid">${rows}</div>
+      <div class="colnet"><label class="chk"><input type="checkbox" data-col="${nid}"${have[nid] ? ' checked' : ''}> <b>Gangnetz gelegt:</b> ${nk[0]} Gangknoten + ${nk[1]} Gangstücke</label>
+        <span class="rank">Bis hier insgesamt ${net.k} Knoten und ${net.g} Gangstücke. ${net.missK || net.missG ? `<b style="color:var(--bad)">Fehlt dir noch: ${net.missK ? net.missK + ' Knoten' : ''}${net.missK && net.missG ? ' und ' : ''}${net.missG ? net.missG + ' Gangstücke' : ''}</b>` : '<b style="color:var(--ok)">Dein Bestand reicht.</b>'}</span></div>
       <div class="row"><button class="b" data-act="colAll" data-s="${s.n}">Alle abhaken</button><button data-act="colNone" data-s="${s.n}">Alle entfernen</button></div></div>`;
   }).join('');
   const next = st.flatMap(s => s.items.map(x => ({...x, s: s.n}))).find(x => !have[x.id]);
@@ -75,6 +86,8 @@ function renderColony() {
     <span class="pill ${kwOk ? 'ok' : 'warn'}">Strom ${bal.kw >= 0 ? '+' : ''}${colF(bal.kw)} kW</span>
     <span class="pill ${clOk ? 'ok' : 'warn'}">Klone ${bal.clones.toFixed(1).replace('.', ',')} / ${bal.need.toFixed(1).replace('.', ',')} pro h</span>
     ${next ? `<span class="pill">Als Nächstes: ${esc(COL_B[next.k][0])} (Stufe ${next.s})</span>` : '<span class="pill ok">Endausbau fertig</span>'}</div>
+    <div class="row" style="gap:8px;align-items:end;margin-top:8px"><label>Meine Gangknoten (inkl. verbaute)<input type="number" min="0" data-colnet="k" value="${(state.colony && state.colony.net && state.colony.net.k) || 0}" style="width:90px"></label><label>Meine Gangstücke (inkl. verbaute)<input type="number" min="0" data-colnet="g" value="${(state.colony && state.colony.net && state.colony.net.g) || 0}" style="width:90px"></label>
+      <span class="rank">Gangnetz gesamt bis Stufe 3: 10 Knoten, 23 Gangstücke (+ 1 Luftkuppel als Kreuzung). Pro Stufe steht unten, was dir noch fehlt.</span></div>
     <div class="sub">Bilanz der abgehakten Gebäude. Strom muss ≥ 0 sein. Erzeugte Klone sollten die benötigten decken (ein Klon lebt 3 h, also 1/3 Klon pro Arbeitsplatz und Stunde), sonst laufen die Gebäude nur anteilig.</div></div>`;
   const bt = colTbl(['Gebäude', 'Strom (kW)', 'Arbeitsplätze', 'Leistung pro Stunde (voll besetzt)'],
     Object.values(COL_B).map(b => [esc(b[0]), (b[1] > 0 ? '+' : '') + b[1], b[2] || '–', esc(b[4])]));
@@ -115,6 +128,10 @@ function renderColony() {
   <details class="card"><summary><b>Noch offen (im Spiel prüfen)</b></summary><ul>
     <li>Läuft die Kolonie weiter, wenn du offline bist?</li><li>Sind die Raten pro Arbeitsplatz und Stunde (volles Weizen-Gewächshaus ≈ 12 Weizen/h)?</li>
     <li>Zählen Gangstücke zum Limit von 35?</li><li>Hat die Luftkuppel eine Reichweite?</li><li>Wie schnell erholt sich der Marktbestand?</li></ul></details>`;
+}
+function colNetSet(k, v) {
+  state.colony = state.colony || {have: {}};
+  state.colony.net = Object.assign({k: 0, g: 0}, state.colony.net || {}, {[k]: Math.max(0, Math.round(+v || 0))});
 }
 function colSet(id, on) {
   state.colony = state.colony || {have: {}};
