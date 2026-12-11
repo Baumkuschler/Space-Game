@@ -13,7 +13,7 @@ const sources = files.map(f => [f, readFileSync(new URL(f, root), 'utf8')]);
 const EXPORTS = ['parseNum', 'numOf', 'ocrNums', 'parseData', 'outPerPass', 'outsOf', 'pickRecipe',
   'expand', 'newAcc', 'cheapest', 'recCost', 'simplex', 'planInv', 'invOptions', 'simPlan', 'topProducts', 'planFlow', 'visitPlan', 'lev', 'DATA_VER', 'REF', 'ui',
   'HULLS', 'MODS', 'MOD', 'hullOf', 'emptyFit', 'stdFit', 'cleanFit', 'fitStats', 'fitScore', 'roleOff', 'optimize', 'fitCost', 'relevant', 'SLOTS', 'RECS', 'ymode', 'sanitize',
-  'MINP', 'sellPct', 'sellEst', 'sellRev', 'calibStock', 'sellBatch', 'nstock', 'NSTOCK', 'depth', 'price', 'best', 'invPrice', 'tradeRows', 'tradeQty', 'recRows', 'chainOf', 'save', 'valueInv', 'batchPlan', 'valResults', 'valAt', 'sellFrom', 'nowCount', 'HSTOCK', 'SYSINFO', 'MARKUP', 'NOBUY', 'JUMPS', 'mk', 'hstock', 'buyCost', 'bestQty', 'buyPrice', 'colItems', 'colNetNeed', 'colNetSet', 'colBalance', 'colSet', 'renderColony', 'COL_B', 'mineRank', 'mineOres', 'planWith'];
+  'MINP', 'sellPct', 'sellEst', 'sellRev', 'calibStock', 'sellBatch', 'nstock', 'NSTOCK', 'depth', 'price', 'best', 'invPrice', 'tradeRows', 'tradeQty', 'recRows', 'chainOf', 'save', 'valueInv', 'batchPlan', 'valResults', 'valAt', 'sellFrom', 'nowCount', 'HSTOCK', 'SYSINFO', 'MARKUP', 'NOBUY', 'JUMPS', 'mk', 'hstock', 'buyCost', 'bestQty', 'buyPrice', 'colItems', 'colNetNeed', 'colNetSet', 'colPieces', 'colPlanId', 'colBalance', 'colSet', 'renderColony', 'COL_B', 'mineRank', 'mineOres', 'planWith'];
 
 export function load() {
   const store = new Map();

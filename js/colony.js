@@ -66,6 +66,18 @@ const COL_NET = {1: [2, 4, 5], 2: [2, 3, 7], 3: [1, 2, 6]};
 const COL_SEG = 3, COL_SPUR = 1;
 function colSeg(stock) { const v = stock && stock.seg; return v == null ? COL_SEG : v; }
 function colSpur(stock) { const v = stock && stock.spur; return v == null ? COL_SPUR : v; }
+/* Pro Gebäude: [Abschnitte Hauptstraße, Stichgänge], die du beim Aufstellen dieses Gebäudes legst (Summe je Stufe = COL_NET).
+   Die Straße bis zu einer Station zählt beim ersten Gebäude dieser Station; Klonkammern docken direkt am Klonzentrum an. */
+const COL_PIPE = {'cc#1': [1, 1], 'solar#1': [0, 1], 'dome#1': [2, 0], 'ghW#1': [0, 1], 'mill#1': [0, 1], 'pump#1': [1, 1],
+  'solar#2': [0, 1], 'pump#2': [0, 1], 'dome#2': [1, 0], 'ghH#1': [0, 1], 'ghH#2': [0, 1], 'insect#1': [1, 1], 'mixer#1': [0, 1], 'dome#3': [1, 0], 'excav#1': [0, 1],
+  'solar#3': [0, 1], 'ghH#3': [0, 1], 'pump#3': [1, 1], 'pump#4': [0, 1], 'dome#4': [1, 0], 'ghH#4': [0, 1], 'ghH#5': [0, 1]};
+function colPieces(id, stock) { const c = COL_PIPE[id]; return c ? c[0] * colSeg(stock) + c[1] * colSpur(stock) : 0; }
+function colPlanId(label) {
+  const m = label.match(/(\d+)$/), n = m ? m[1] : '1';
+  if (/Weizen/.test(label)) return 'ghW#1'; if (/Kraut/.test(label)) return 'ghH#' + n; if (/^Pumpe/.test(label)) return 'pump#' + n;
+  if (/^Solarfeld/.test(label)) return 'solar#' + n; if (/^Kuppel/.test(label)) return 'dome#' + n;
+  return {Klonzentrum: 'cc#1', 'Mühle': 'mill#1', Insektenfarm: 'insect#1', Mischanlage: 'mixer#1', 'Abbau-Fahrzeug': 'excav#1'}[label] || '';
+}
 function colNetStage(i, stock) { const c = COL_NET[i]; return {k: c[0], g: c[1] * colSeg(stock) + c[2] * colSpur(stock), sec: c[1], spur: c[2]}; }
 /* Bedarf bis einschließlich Stufe n, Bestand aus state.colony.net, fehlende Menge */
 function colNetNeed(n, stock) {
@@ -78,7 +90,7 @@ function renderColony() {
   const stages = st.map(s => {
     const net = colNetNeed(s.n, state.colony && state.colony.net), nid = 'net#' + s.n, nk = colNetStage(s.n, state.colony && state.colony.net);
     const done = s.items.filter(x => have[x.id]).length, all = done === s.items.length && !!have[nid];
-    const rows = s.items.map(x => `<label class="chk"><input type="checkbox" data-col="${x.id}"${have[x.id] ? ' checked' : ''}> ${esc(COL_B[x.k][0])} <span class="rank">#${x.i}</span></label>`).join('');
+    const rows = s.items.map(x => `<label class="chk"><input type="checkbox" data-col="${x.id}"${have[x.id] ? ' checked' : ''}> ${esc(COL_B[x.k][0])} <span class="rank">#${x.i}${colPieces(x.id, state.colony && state.colony.net) ? ` · ${colPieces(x.id, state.colony && state.colony.net)} Gangst.` : ''}</span></label>`).join('');
     return `<div class="card"${all ? ' style="border-color:var(--ok)"' : ''}><h3 style="margin:0 0 4px">${all ? '✅' : '⬜'} Stufe ${s.n}: ${s.t} <span class="pill${all ? ' ok' : ''}">${done} / ${s.items.length}</span> <span class="pill">${s.ph} Cr/h</span></h3>
       <div class="sub" style="margin-top:0">${s.txt}</div>
       <div class="colgrid">${rows}</div>
@@ -170,7 +182,8 @@ function colPlanSvg() {
   const seg = colSeg(state.colony && state.colony.net), spur = colSpur(state.colony && state.colony.net);
   const W = 1260, H = 600, cy = 300, u = 108, ax = 80, col = {1: '#2e7d32', 2: '#1565c0', 3: '#8e24aa'};
   const lbl = t => t.startsWith('Gewächshaus ') ? ['Gewächshaus', t.slice(12)] : [t, ''];
-  const box = (x, y, [t, st]) => { const [a, b] = lbl(t); return `<rect x="${x - 47}" y="${y - 22}" width="94" height="44" rx="7" fill="${col[st]}"/><text x="${x}" y="${y + (b ? -3 : 4)}" fill="#fff" font-size="11" text-anchor="middle">${a}</text>${b ? `<text x="${x}" y="${y + 12}" fill="#fff" font-size="11" text-anchor="middle">${b}</text>` : ''}`; };
+  const badge = (x, y, t) => { const g = colPieces(colPlanId(t), state.colony && state.colony.net); return g ? `<circle cx="${x}" cy="${y}" r="10" fill="#ffb300" stroke="#fff"/><text x="${x}" y="${y + 4}" font-size="10" font-weight="bold" text-anchor="middle" fill="#3e2723">${g}</text>` : ''; };
+  const box = (x, y, [t, st]) => { const [a, b] = lbl(t); return `<rect x="${x - 47}" y="${y - 22}" width="94" height="44" rx="7" fill="${col[st]}"/><text x="${x}" y="${y + (b ? -3 : 4)}" fill="#fff" font-size="11" text-anchor="middle">${a}</text>${b ? `<text x="${x}" y="${y + 12}" fill="#fff" font-size="11" text-anchor="middle">${b}</text>` : ''}` + badge(x + 47, y - 22, t); };
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:${W}px;font-family:system-ui,sans-serif"><rect x="4" y="4" width="${W - 8}" height="${H - 50}" rx="20" fill="#c1693c" opacity=".1"/>`;
   const pos = COL_PLAN.map(([a], i) => { const k = COL_PLAN.slice(0, i + 1).filter(p => p[0] === a).length; return ax + 140 + 120 * (k - 1); });
   COL_PLAN.forEach(([a, t], i) => { if (t === 'D') s += `<circle cx="${pos[i]}" cy="${cy}" r="${u * 1.25}" fill="#66bb6a" opacity=".1" stroke="#66bb6a" stroke-width="2"/>`; });
@@ -179,7 +192,7 @@ function colPlanSvg() {
   COL_PLAN.forEach(([a, t, n, top, bot], i) => {
     const x = pos[i];
     s += `<line x1="${x}" y1="${cy - 58}" x2="${x}" y2="${cy + 58}" stroke="#9aa4b2" stroke-width="6"/>` + box(x, cy - 80, top) + box(x, cy + 80, bot);
-    s += t === 'D' ? `<circle cx="${x}" cy="${cy}" r="21" fill="#29b6f6" stroke="#fff" stroke-width="2"/><text x="${x}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#00334d">${n.replace('Kuppel ', 'Kup. ')}</text>`
+    s += t === 'D' ? `<circle cx="${x}" cy="${cy}" r="21" fill="#29b6f6" stroke="#fff" stroke-width="2"/><text x="${x}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#00334d">${n.replace('Kuppel ', 'Kup. ')}</text>${badge(x + 20, cy - 20, n)}`
       : `<rect x="${x - 14}" y="${cy - 14}" width="28" height="28" rx="4" fill="#cfd8dc" stroke="#455a64"/><text x="${x}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#263238">${n}</text>`;
   });
   [ax, ...pos].forEach((x, i, a) => { if (i) { const m = (a[i - 1] + x) / 2 + (i === 1 ? 14 : 0); s += `<rect x="${m - 13}" y="${cy - 30}" width="26" height="18" rx="9" fill="#ffb300"/><text x="${m}" y="${cy - 17}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text>`; } });
@@ -187,6 +200,6 @@ function colPlanSvg() {
   for (let i = 0; i < 12; i++) { const ang = Math.PI * (1.0 + i / 11), px = kx + Math.cos(ang) * 72, py = cy - 130 + Math.sin(ang) * 70, st = i < 2 ? 1 : i < 6 ? 2 : 3;
     s += `<circle cx="${px}" cy="${py}" r="14" fill="${col[st]}"/><text x="${px}" y="${py + 4}" fill="#fff" font-size="10" text-anchor="middle">${i + 1}</text>`; }
   s += `<rect x="${ax - 55}" y="${cy - 30}" width="110" height="60" rx="10" fill="#5d4037" stroke="#fff"/><text x="${ax}" y="${cy - 3}" fill="#fff" font-size="12" text-anchor="middle">Verwaltungs-</text><text x="${ax}" y="${cy + 13}" fill="#fff" font-size="12" text-anchor="middle">zentrum</text>`;
-  s += `<g font-size="12" fill="currentColor"><rect x="14" y="${H - 30}" width="14" height="14" fill="${col[1]}"/><text x="34" y="${H - 19}">Stufe 1 (innen)</text><rect x="150" y="${H - 30}" width="14" height="14" fill="${col[2]}"/><text x="170" y="${H - 19}">Stufe 2</text><rect x="240" y="${H - 30}" width="14" height="14" fill="${col[3]}"/><text x="260" y="${H - 19}">Stufe 3 (außen)</text><rect x="372" y="${H - 31}" width="26" height="16" rx="8" fill="#ffb300"/><text x="385" y="${H - 19}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text><text x="406" y="${H - 19}" fill="#78909c">= Gangstücke je Abschnitt (Schätzung), dazu ${spur} je Gebäude-Stichgang. Grün = Luftkreis je Kuppel, Kreise = Klonkammern</text></g></svg>`;
+  s += `<g font-size="12" fill="currentColor"><rect x="14" y="${H - 30}" width="14" height="14" fill="${col[1]}"/><text x="34" y="${H - 19}">Stufe 1 (innen)</text><rect x="150" y="${H - 30}" width="14" height="14" fill="${col[2]}"/><text x="170" y="${H - 19}">Stufe 2</text><rect x="240" y="${H - 30}" width="14" height="14" fill="${col[3]}"/><text x="260" y="${H - 19}">Stufe 3 (außen)</text><rect x="372" y="${H - 31}" width="26" height="16" rx="8" fill="#ffb300"/><text x="385" y="${H - 19}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text><text x="406" y="${H - 19}" fill="#78909c">= Stücke je Abschnitt · Punkt am Gebäude = Stücke beim Aufstellen (Straße + Anschluss) · Schätzwerte · grün = Luftkreis</text></g></svg>`;
   return s;
 }
