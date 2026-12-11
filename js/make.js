@@ -3,12 +3,15 @@
 /* ---- Stufe (I/II) und Standort-Filter ---- */
 /* Stufe = römische Ziffer „II“ im Namen des Ergebnisses, sonst Stufe I; pro Rezept überschreibbar (Markt & Preise → Verwalten) */
 function tierOf(r) { return r.tier || (outsOf(r).some(o => / II$/.test(G(o.good)?.name || o.good)) ? 2 : 1); }
-function recOk(r) { return (!ui.tier || tierOf(r) === +ui.tier) && (!ui.loc || (ui.loc === '-' ? !r.sys : r.sys === ui.loc)); }
+/* Standort = System, in dem du verarbeitest: überall verfügbare Rezepte plus die Rezepte dieses Systems. '' = alle Systeme.
+   Standard tau Ceti (Alex, 12/2026: dort wird gehandelt, die anderen Systeme liegen zu weit weg). */
+function recOk(r) { return (!ui.tier || tierOf(r) === +ui.tier) && (!ui.loc || !r.sys || r.sys === ui.loc); }
+const LOC_DEF = 'tau Ceti';
 ui.tier = (() => { try { return localStorage.getItem('sg_tier') || ''; } catch (e) { return ''; } })();
-ui.loc = '';
+ui.loc = (() => { try { const v = localStorage.getItem('sg_loc'); return v == null ? LOC_DEF : v === '-' ? LOC_DEF : v; } catch (e) { return LOC_DEF; } })();
 function tierBar() {
-  const locs = [...new Set(state.recipes.map(r => r.sys).filter(Boolean))];
-  return `<label>Stufe<select data-tier><option value="">Alle</option><option value="1"${ui.tier === '1' ? ' selected' : ''}>Stufe I</option><option value="2"${ui.tier === '2' ? ' selected' : ''}>Stufe II</option></select></label><label>Standort<select data-loc><option value="">Alle</option><option value="-"${ui.loc === '-' ? ' selected' : ''}>ohne Beschränkung</option>${locs.map(l => `<option${ui.loc === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const locs = [...new Set([LOC_DEF, ...state.recipes.map(r => r.sys).filter(Boolean)])];
+  return `<label>Stufe<select data-tier><option value="">Alle</option><option value="1"${ui.tier === '1' ? ' selected' : ''}>Stufe I</option><option value="2"${ui.tier === '2' ? ' selected' : ''}>Stufe II</option></select></label><label title="Überall verfügbare Rezepte plus die Rezepte dieses Systems">Standort (System)<select data-loc>${locs.map(l => `<option value="${esc(l)}"${ui.loc === l ? ' selected' : ''}>${esc(l)}${l === LOC_DEF ? ' (Standard)' : ''}</option>`).join('')}<option value=""${!ui.loc ? ' selected' : ''}>Alle Systeme</option></select></label>`;
 }
 const recName = r => r.label || G(r.out)?.name || '?';
 /* ---- Profit- und Entscheidungsanalyse je Zielprodukt (alles je 1 Stück, Mengen anteilig) ---- */
@@ -270,7 +273,7 @@ function renderMake() {
   ];
   const calcs = [['step', 'Zutaten kaufen (nur dieser Schritt)'], ['own', 'Zutaten aus meinem Bestand (0 Cr)'], ['chain', 'Ganze Kette (Vorprodukte selbst herstellen)']];
   const wh = [['', 'Alle'], ['Fabrik', 'Fabrik'], ['Raffinerie', 'Raffinerie'], ['Schmelze an Bord', 'Schmelze an Bord'], ['Labor', 'Labor']];
-  const nOpt = [ui.tier, ui.loc, ui.mk.where, ui.mk.maxIng].filter(Boolean).length + ings.filter(g => (state.mode[g.id] || 'buy') !== 'buy').length;
+  const nOpt = [ui.tier, ui.loc !== LOC_DEF, ui.mk.where, ui.mk.maxIng].filter(Boolean).length + ings.filter(g => (state.mode[g.id] || 'buy') !== 'buy').length;
   const expl = {step: 'Zutaten werden zum Kaufpreis gekauft (eingetragen, sonst ' + fmt(buyPct()) + ' % vom Grundpreis). Jedes gekaufte Stück macht die nächste Zutat teurer.',
     own: 'Die Zutaten hast du schon (zum Beispiel selbst abgebaut). Es zählen nur Gebühren und Zeit.',
     chain: 'Alle Vorprodukte stellst du selbst her, gekauft werden nur die Grundstoffe. Zeit und Gebühren aller Schritte zählen mit. Das Erzschmelzen ist nicht enthalten (siehe Schmelzrezepte unten).'}[calc] || '';
