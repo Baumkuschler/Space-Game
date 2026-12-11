@@ -551,7 +551,7 @@ function renderInv() {
   if (!ids.length) return h;
   h += `<div class="seg" role="tablist"><button class="tab${view === 'sell' ? ' on' : ''}" data-act="invView" data-v="sell">💰 Verkaufen<br><span class="rank">wo und wie viel auf einmal</span></button><button class="tab${view === 'make' ? ' on' : ''}" data-act="invView" data-v="make">🏭 Verarbeiten<br><span class="rank">was mehr bringt als verkaufen</span></button></div>`;
   if (view === 'sell') return h + `<div id="val-results">${valResults()}</div>`;
-  const nOpt = [ui.tier, ui.loc, ui.inv.pb === 'market' ? 1 : 0].filter(Boolean).length + Object.values(ui.inv.wh).filter(v => !v).length;
+  const nOpt = [ui.tier, ui.loc !== LOC_DEF, ui.inv.pb === 'market' ? 1 : 0].filter(Boolean).length + Object.values(ui.inv.wh).filter(v => !v).length;
   h += `<div class="card"><div class="row">${ySel()}</div><details class="fold sub-fold"${ui.open?.invopt ? ' open' : ''} data-fold="invopt"><summary><b>Mehr Optionen</b> <span class="rank">${nOpt ? fmt(nOpt) + ' aktiv' : 'Stufe, Standort, Anlagen, Preisbasis'}</span></summary><div class="row">${tierBar()}<label>Preisbasis<select data-invset="pb"><option value="sell"${ui.inv.pb !== 'market' ? ' selected' : ''}>Verkaufspreis geschätzt (Standard)</option><option value="market"${ui.inv.pb === 'market' ? ' selected' : ''}>Eingetragene Verkaufspreise (beste Station)</option></select></label></div><div class="row"><span class="rank">Anlagen, die du nutzt:</span>${Object.keys(ui.inv.wh).map(k => `<label class="chk"><input type="checkbox" data-invwh="${esc(k)}"${ui.inv.wh[k] ? ' checked' : ''}>${esc(k)}</label>`).join('')}</div><div class="sub">${sellNote()}</div></details></div>`;
   return h + `<div id="inv-results">${invResults()}</div>`;
 }
