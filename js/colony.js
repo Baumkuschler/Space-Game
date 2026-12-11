@@ -20,10 +20,10 @@ const COL_B = {
 const COL_STAGES = [
   {n: 1, t: 'Start', ph: '~4.000', add: [['admin', 1], ['dome', 1], ['solar', 1], ['cc', 1], ['pod', 2], ['ghW', 1], ['mill', 1], ['pump', 1]],
     txt: 'Liefert 12 Weizenschrot pro Stunde. Mit dem übrigen Wasser etwa 1 Whisky/h, den Rest Schrot verkaufen. Fruchtbare Erde und Protein in tau Ceti zukaufen (unter 1.000 Cr/h).'},
-  {n: 2, t: 'Selbstversorgung', ph: '~13.000', add: [['solar', 1], ['pod', 4], ['pump', 1], ['dome', 1], ['ghH', 2], ['insect', 1], ['mixer', 1], ['dome', 1], ['excav', 1]],
-    txt: 'Erde und Protein macht die Kolonie jetzt selbst. Dazu 14,4 Heilkraut/h (2 Booster) und 12 Schrot/h. Zwei weitere Luftkuppeln, weil eine Kuppel nur einen kleinen Kreis versorgt.'},
-  {n: 3, t: 'Endausbau bis 35', ph: '~26.000', add: [['solar', 1], ['pod', 6], ['ghH', 1], ['pump', 2], ['dome', 1], ['ghH', 2]],
-    txt: 'Noch 3 Gewächshäuser Heilkraut, 2 Pumpen und eine vierte Kuppel. Ergebnis pro Stunde etwa 4–5 Booster und 12 Schrot; das Wasser der 4 Pumpen ist hier die Grenze.'},
+  {n: 2, t: 'Selbstversorgung', ph: '~13.000', add: [['cc', 1], ['solar', 1], ['pod', 4], ['pump', 1], ['dome', 1], ['ghH', 2], ['insect', 1], ['mixer', 1], ['dome', 1], ['excav', 1]],
+    txt: 'Erde und Protein macht die Kolonie jetzt selbst. Dazu 14,4 Heilkraut/h (2 Booster) und 12 Schrot/h. Zwei weitere Luftkuppeln, weil eine Kuppel nur einen kleinen Kreis versorgt. Ein zweites Klonzentrum, weil an eines höchstens 5 Klonkammern passen.'},
+  {n: 3, t: 'Endausbau (34 von 35)', ph: '~25.500', add: [['pod', 4], ['ghH', 1], ['pump', 2], ['dome', 1], ['ghH', 2], ['solar', 1]],
+    txt: 'Noch 3 Gewächshäuser Heilkraut, 2 Pumpen und eine vierte Kuppel. Ergebnis pro Stunde etwa 4–5 Booster und 12 Schrot; das Wasser der 4 Pumpen ist hier die Grenze. 10 Klonkammern decken etwa 98 % der Arbeitsplätze; ein 35. Platz bleibt frei (Reserve, falls Gänge mitzählen).'},
 ];
 /* Abhak-Liste: jede Instanz einzeln, Schlüssel "pod#3" = die 3. Klonkammer insgesamt */
 function colItems() {
@@ -62,19 +62,20 @@ const COL_KITS = [
    Stufe 1: Verw–K4, K4–(K5)–Kuppel 1 = 2 Abschnitte (K5 wird in Stufe 2 nur eingesetzt), Kuppel 1–K1. Gangstücke pro Abschnitt
    und pro Stichgang hängen vom Abstand ab (das Spiel legt so viele Stücke, wie die Strecke braucht): Schätzwerte COL_SEG/COL_SPUR,
    von Alex in state.colony.net.seg/.spur überschreibbar. */
-const COL_NET = {1: [2, 4, 5], 2: [2, 3, 7], 3: [1, 2, 6]};
+const COL_NET = {1: [2, 4, 5], 2: [2, 3, 8], 3: [1, 3, 5]};
 const COL_SEG = 3, COL_SPUR = 1;
 function colSeg(stock) { const v = stock && stock.seg; return v == null ? COL_SEG : v; }
 function colSpur(stock) { const v = stock && stock.spur; return v == null ? COL_SPUR : v; }
 /* Pro Gebäude: [Abschnitte Hauptstraße, Stichgänge], die du beim Aufstellen dieses Gebäudes legst (Summe je Stufe = COL_NET).
    Die Straße bis zu einer Station zählt beim ersten Gebäude dieser Station; Klonkammern docken direkt am Klonzentrum an. */
 const COL_PIPE = {'cc#1': [1, 1], 'solar#1': [0, 1], 'dome#1': [2, 0], 'ghW#1': [0, 1], 'mill#1': [0, 1], 'pump#1': [1, 1],
-  'solar#2': [0, 1], 'pump#2': [0, 1], 'dome#2': [1, 0], 'ghH#1': [0, 1], 'ghH#2': [0, 1], 'insect#1': [1, 1], 'mixer#1': [0, 1], 'dome#3': [1, 0], 'excav#1': [0, 1],
-  'solar#3': [0, 1], 'ghH#3': [0, 1], 'pump#3': [1, 1], 'pump#4': [0, 1], 'dome#4': [1, 0], 'ghH#4': [0, 1], 'ghH#5': [0, 1]};
+  'cc#2': [0, 1], 'solar#2': [0, 1], 'pump#2': [0, 1], 'dome#2': [1, 0], 'ghH#1': [0, 1], 'ghH#2': [0, 1], 'insect#1': [1, 1], 'mixer#1': [0, 1], 'dome#3': [1, 0], 'excav#1': [0, 1],
+  'solar#3': [1, 0], 'ghH#3': [0, 1], 'pump#3': [1, 1], 'pump#4': [0, 1], 'dome#4': [1, 0], 'ghH#4': [0, 1], 'ghH#5': [0, 1]};
 function colPieces(id, stock) { const c = COL_PIPE[id]; return c ? c[0] * colSeg(stock) + c[1] * colSpur(stock) : 0; }
 function colPlanId(label) {
   const m = label.match(/(\d+)$/), n = m ? m[1] : '1';
   if (/Weizen/.test(label)) return 'ghW#1'; if (/Kraut/.test(label)) return 'ghH#' + n; if (/^Pumpe/.test(label)) return 'pump#' + n;
+  if (/^Klonzentrum/.test(label)) return 'cc#' + n;
   if (/^Solarfeld/.test(label)) return 'solar#' + n; if (/^Kuppel/.test(label)) return 'dome#' + n;
   return {Klonzentrum: 'cc#1', 'Mühle': 'mill#1', Insektenfarm: 'insect#1', Mischanlage: 'mixer#1', 'Abbau-Fahrzeug': 'excav#1'}[label] || '';
 }
@@ -107,7 +108,7 @@ function renderColony() {
     ${next ? `<span class="pill">Als Nächstes: ${esc(COL_B[next.k][0])} (Stufe ${next.s})</span>` : '<span class="pill ok">Endausbau fertig</span>'}</div>
     <div class="row" style="gap:8px;align-items:end;margin-top:8px"><label>Meine Gangknoten (inkl. verbaute)<input type="number" min="0" data-colnet="k" value="${(state.colony && state.colony.net && state.colony.net.k) || 0}" style="width:90px"></label><label>Meine Gangstücke (inkl. verbaute)<input type="number" min="0" data-colnet="g" value="${(state.colony && state.colony.net && state.colony.net.g) || 0}" style="width:90px"></label>
       <label>Gangstücke je Abschnitt (geschätzt)<input type="number" min="0" data-colnet="seg" value="${colSeg(state.colony && state.colony.net)}" style="width:90px"></label><label>Gangstücke je Stichgang (geschätzt)<input type="number" min="0" data-colnet="spur" value="${colSpur(state.colony && state.colony.net)}" style="width:90px"></label>
-      <span class="rank">Gangnetz gesamt bis Stufe 3: 5 Knoten, 9 Abschnitte Hauptstraße und 18 Stichgänge, also ~${colNetNeed(3, state.colony && state.colony.net).g} Gangstücke (dazu 4 Luftkuppeln als Kreuzungen, die stehen in den Stufenlisten). <b>Die Stückzahlen sind Schätzungen:</b> Das Spiel legt so viele Stücke, wie der Abstand braucht. Zähl nach Stufe 1 nach, wie viele Stücke ein Abschnitt wirklich hatte, und trag es hier ein; dann rechnen Plan und Fehlmengen damit. Abschnitte kurz halten, damit alles im Kuppelkreis bleibt.</span></div>
+      <span class="rank">Gangnetz gesamt bis Stufe 3: 5 Knoten, 10 Abschnitte Hauptstraße und 18 Stichgänge, also ~${colNetNeed(3, state.colony && state.colony.net).g} Gangstücke (dazu 4 Luftkuppeln als Kreuzungen, die stehen in den Stufenlisten). <b>Die Stückzahlen sind Schätzungen:</b> Das Spiel legt so viele Stücke, wie der Abstand braucht. Zähl nach Stufe 1 nach, wie viele Stücke ein Abschnitt wirklich hatte, und trag es hier ein; dann rechnen Plan und Fehlmengen damit. Abschnitte kurz halten, damit alles im Kuppelkreis bleibt.</span></div>
     <div class="sub">Bilanz der abgehakten Gebäude. Strom muss ≥ 0 sein. Erzeugte Klone sollten die benötigten decken (ein Klon lebt 3 h, also 1/3 Klon pro Arbeitsplatz und Stunde), sonst laufen die Gebäude nur anteilig.</div></div>`;
   const bt = colTbl(['Gebäude', 'Strom (kW)', 'Arbeitsplätze', 'Leistung pro Stunde (voll besetzt)'],
     Object.values(COL_B).map(b => [esc(b[0]), (b[1] > 0 ? '+' : '') + b[1], b[2] || '–', esc(b[4])]));
@@ -132,8 +133,8 @@ function renderColony() {
     <li><b>„Kein freier Anschluss in der Nähe“:</b> Setz einen Gangknoten in einen bestehenden Gang, das gibt zwei neue Anschlüsse. „Gang“ darüber macht ihn wieder zum geraden Stück.</li>
     <li><b>Gangstück</b> (790 Cr): gerades Stück, verlängert das Netz. <b>Gangknoten</b> (7.900 Cr): 4 Anschlüsse, hier verzweigt das Netz.</li>
     <li><b>Luftkuppel:</b> auch eine 4er-Kreuzung im Gangnetz und verteilt Luft im Umkreis. Gebäude ohne Kuppel in Reichweite arbeiten nicht.</li>
-    <li><b>Klonkammern</b> docken direkt am Klonzentrum an, so viele, wie es Anschlusspunkte hat.</li></ul>
-    <div class="sub"><b>Layout:</b> Vom Verwaltungszentrum eine lange gerade Hauptstraße ziehen. Alle paar Gangstücke einen Knoten oder eine Luftkuppel einsetzen: zwei Anschlüsse führen die Straße weiter, links und rechts kommt je ein Gebäude dran. Kuppeln so verteilen, dass jedes Gebäude nah an einer steht. Klonzentrum an einen Seitenarm, Kammern rundherum. Das Verwaltungszentrum hat nur einen Anschluss (Osten). Offen: Anschlusszahl des Klonzentrums, Reichweite der Kuppel, ob Gänge zu den 35 zählen.</div></details>
+    <li><b>Klonkammern</b> docken direkt am Klonzentrum an, höchstens 5 pro Zentrum (im Spiel bestätigt). Für mehr Kammern brauchst du ein zweites Klonzentrum.</li></ul>
+    <div class="sub"><b>Layout:</b> Vom Verwaltungszentrum eine lange gerade Hauptstraße ziehen. Alle paar Gangstücke einen Knoten oder eine Luftkuppel einsetzen: zwei Anschlüsse führen die Straße weiter, links und rechts kommt je ein Gebäude dran. Kuppeln so verteilen, dass jedes Gebäude nah an einer steht. Klonzentren an die ersten Knoten, je 5 Kammern rundherum. Das Verwaltungszentrum hat nur einen Anschluss (Osten). Offen: Anschlusszahl des Klonzentrums, Reichweite der Kuppel, ob Gänge zu den 35 zählen.</div></details>
   <details class="card"><summary><b>Ketten und Verhältnisse</b></summary><ol>
     <li>Abbau-Fahrzeug gräbt 67,2 Rohboden/h, genau genug für 1 Mischanlage.</li>
     <li>Mischanlage macht mit Dünger (oder Schlacke) 67,2 Fruchtbare Erde/h, genug für 9 Heilkraut- oder 5,6 Weizen-Gewächshäuser.</li>
@@ -160,11 +161,11 @@ function colSet(id, on) {
 /* Anordnungsplan von innen nach außen, kompakt um mehrere Luftkuppeln (Luft reicht nur etwa 2 Verwaltungszentrum-Breiten weit,
    Bild von Alex 11.12.). Hauptstraße nach Osten: Kuppel und Knoten abwechselnd, je 1 Abschnitt Gang dazwischen (Stückzahl geschätzt, COL_SEG), je Station oben/unten
    ein Arbeitsgebäude. Das Verwaltungszentrum hat nur EINEN Anschluss (Osten, im Spiel bestätigt 11.12.), daher liegen
-   Klonzentrum (Kammern rundherum) und Solarfelder auf den ersten Knoten derselben Straße (brauchen keine Luft).
-   [Arm, Typ (D = Kuppel, K = Knoten), Name, oben, unten] */
+   Klonzentren (je höchstens 5 Kammern, im Spiel bestätigt 11.12.) und Solarfelder auf den ersten Knoten derselben Straße (brauchen keine Luft).
+   [Arm, Typ (D = Kuppel, K = Knoten, E = Gebäude am Straßenende), Name, oben, unten] */
 const COL_PLAN = [
-  ['O', 'K', 'K4', ['Klonzentrum', 1], ['Solarfeld 1', 1]],
-  ['O', 'K', 'K5', ['Solarfeld 2', 2], ['Solarfeld 3', 3]],
+  ['O', 'K', 'K4', ['Klonzentrum 1', 1], ['Solarfeld 1', 1]],
+  ['O', 'K', 'K5', ['Klonzentrum 2', 2], ['Solarfeld 2', 2]],
   ['O', 'D', 'Kuppel 1', ['Gewächshaus Weizen', 1], ['Mühle', 1]],
   ['O', 'K', 'K1', ['Pumpe 1', 1], ['Pumpe 2', 2]],
   ['O', 'D', 'Kuppel 2', ['Gewächshaus Kraut 1', 2], ['Gewächshaus Kraut 2', 2]],
@@ -172,15 +173,16 @@ const COL_PLAN = [
   ['O', 'D', 'Kuppel 3', ['Abbau-Fahrzeug', 2], ['Gewächshaus Kraut 3', 3]],
   ['O', 'K', 'K3', ['Pumpe 3', 3], ['Pumpe 4', 3]],
   ['O', 'D', 'Kuppel 4', ['Gewächshaus Kraut 4', 3], ['Gewächshaus Kraut 5', 3]],
+  ['O', 'E', '', ['Solarfeld 3', 3]],
   ];
 const COL_STEPS = {
-  1: ['Verwaltungszentrum an den Westrand setzen: es hat nur einen Anschluss, nach Osten.', 'Daran 1 Abschnitt Gang, Knoten K4: oben Klonzentrum mit Klonkammer 1 und 2 (R wechselt den Anschluss), unten Solarfeld 1.', 'Hinter K4: 1 langer Abschnitt (2 Abschnitte breit, Platz für K5), Luftkuppel 1. Direkt daran oben Gewächshaus Weizen, unten Mühle.', 'Hinter Kuppel 1: 1 Abschnitt Gang, Knoten K1, oben Pumpe 1.', 'Gänge so kurz wie möglich halten: alles mit Arbeitern muss im grünen Kreis einer Kuppel liegen.'],
-  2: ['Klonkammer 3 bis 6 ans Klonzentrum.', 'An K1 unten Pumpe 2.', 'Ost weiter: 1 Abschnitt Gang, Kuppel 2 mit Gewächshaus Kraut 1 und 2.', '1 Abschnitt Gang, K2 mit Insektenfarm und Mischanlage.', '1 Abschnitt Gang, Kuppel 3, oben Abbau-Fahrzeug.', 'Knoten K5 in den Gang zwischen K4 und Kuppel 1 setzen (geht in bestehende Gänge), oben Solarfeld 2.'],
-  3: ['Klonkammer 7 bis 12 ans Klonzentrum.', 'An Kuppel 3 unten Gewächshaus Kraut 3.', '1 Abschnitt Gang, K3 mit Pumpe 3 und 4.', '1 Abschnitt Gang, Kuppel 4 mit Gewächshaus Kraut 4 und 5.', 'An K5 unten Solarfeld 3.'],
+  1: ['Verwaltungszentrum an den Westrand setzen: es hat nur einen Anschluss, nach Osten.', 'Daran 1 Abschnitt Gang, Knoten K4: oben Klonzentrum 1 mit Klonkammer 1 und 2 (R wechselt den Anschluss; höchstens 5 Kammern pro Zentrum), unten Solarfeld 1.', 'Hinter K4: 1 langer Abschnitt (2 Abschnitte breit, Platz für K5), Luftkuppel 1. Direkt daran oben Gewächshaus Weizen, unten Mühle.', 'Hinter Kuppel 1: 1 Abschnitt Gang, Knoten K1, oben Pumpe 1.', 'Gänge so kurz wie möglich halten: alles mit Arbeitern muss im grünen Kreis einer Kuppel liegen.'],
+  2: ['Knoten K5 in den Gang zwischen K4 und Kuppel 1 setzen (geht in bestehende Gänge): oben Klonzentrum 2, unten Solarfeld 2.', 'Klonkammer 3 bis 5 an Klonzentrum 1 (dann voll), Klonkammer 6 an Klonzentrum 2.', 'An K1 unten Pumpe 2.', 'Ost weiter: 1 Abschnitt Gang, Kuppel 2 mit Gewächshaus Kraut 1 und 2.', '1 Abschnitt Gang, K2 mit Insektenfarm und Mischanlage.', '1 Abschnitt Gang, Kuppel 3, oben Abbau-Fahrzeug.'],
+  3: ['Klonkammer 7 bis 10 an Klonzentrum 2 (dann voll).', 'An Kuppel 3 unten Gewächshaus Kraut 3.', '1 Abschnitt Gang, K3 mit Pumpe 3 und 4.', '1 Abschnitt Gang, Kuppel 4 mit Gewächshaus Kraut 4 und 5.', 'Am freien Ostanschluss von Kuppel 4: 1 Abschnitt Gang, Solarfeld 3.'],
 };
 function colPlanSvg() {
   const seg = colSeg(state.colony && state.colony.net), spur = colSpur(state.colony && state.colony.net);
-  const W = 1260, H = 600, cy = 300, u = 108, ax = 80, col = {1: '#2e7d32', 2: '#1565c0', 3: '#8e24aa'};
+  const W = 1400, H = 600, cy = 300, u = 108, ax = 80, col = {1: '#2e7d32', 2: '#1565c0', 3: '#8e24aa'};
   const lbl = t => t.startsWith('Gewächshaus ') ? ['Gewächshaus', t.slice(12)] : [t, ''];
   const badge = (x, y, t) => { const g = colPieces(colPlanId(t), state.colony && state.colony.net); return g ? `<circle cx="${x}" cy="${y}" r="10" fill="#ffb300" stroke="#fff"/><text x="${x}" y="${y + 4}" font-size="10" font-weight="bold" text-anchor="middle" fill="#3e2723">${g}</text>` : ''; };
   const box = (x, y, [t, st]) => { const [a, b] = lbl(t); return `<rect x="${x - 47}" y="${y - 22}" width="94" height="44" rx="7" fill="${col[st]}"/><text x="${x}" y="${y + (b ? -3 : 4)}" fill="#fff" font-size="11" text-anchor="middle">${a}</text>${b ? `<text x="${x}" y="${y + 12}" fill="#fff" font-size="11" text-anchor="middle">${b}</text>` : ''}` + badge(x + 47, y - 22, t); };
@@ -191,13 +193,13 @@ function colPlanSvg() {
   s += `<line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="#9aa4b2" stroke-width="10" stroke-linecap="round"/>`;
   COL_PLAN.forEach(([a, t, n, top, bot], i) => {
     const x = pos[i];
+    if (t === 'E') { s += box(x, cy, top); return; }
     s += `<line x1="${x}" y1="${cy - 58}" x2="${x}" y2="${cy + 58}" stroke="#9aa4b2" stroke-width="6"/>` + box(x, cy - 80, top) + box(x, cy + 80, bot);
     s += t === 'D' ? `<circle cx="${x}" cy="${cy}" r="21" fill="#29b6f6" stroke="#fff" stroke-width="2"/><text x="${x}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#00334d">${n.replace('Kuppel ', 'Kup. ')}</text>${badge(x + 20, cy - 20, n)}`
       : `<rect x="${x - 14}" y="${cy - 14}" width="28" height="28" rx="4" fill="#cfd8dc" stroke="#455a64"/><text x="${x}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#263238">${n}</text>`;
   });
   [ax, ...pos].forEach((x, i, a) => { if (i) { const m = (a[i - 1] + x) / 2 + (i === 1 ? 14 : 0); s += `<rect x="${m - 13}" y="${cy - 30}" width="26" height="18" rx="9" fill="#ffb300"/><text x="${m}" y="${cy - 17}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text>`; } });
-  const kx = pos[0];
-  for (let i = 0; i < 12; i++) { const ang = Math.PI * (1.0 + i / 11), px = kx + Math.cos(ang) * 72, py = cy - 130 + Math.sin(ang) * 70, st = i < 2 ? 1 : i < 6 ? 2 : 3;
+  for (let i = 0; i < 10; i++) { const kx = pos[i < 5 ? 0 : 1], j = i % 5, ang = Math.PI * (1.0 + j / 4), px = kx + Math.cos(ang) * 42, py = cy - 126 + Math.sin(ang) * 44, st = i < 2 ? 1 : i < 6 ? 2 : 3;
     s += `<circle cx="${px}" cy="${py}" r="14" fill="${col[st]}"/><text x="${px}" y="${py + 4}" fill="#fff" font-size="10" text-anchor="middle">${i + 1}</text>`; }
   s += `<rect x="${ax - 55}" y="${cy - 30}" width="110" height="60" rx="10" fill="#5d4037" stroke="#fff"/><text x="${ax}" y="${cy - 3}" fill="#fff" font-size="12" text-anchor="middle">Verwaltungs-</text><text x="${ax}" y="${cy + 13}" fill="#fff" font-size="12" text-anchor="middle">zentrum</text>`;
   s += `<g font-size="12" fill="currentColor"><rect x="14" y="${H - 30}" width="14" height="14" fill="${col[1]}"/><text x="34" y="${H - 19}">Stufe 1 (innen)</text><rect x="150" y="${H - 30}" width="14" height="14" fill="${col[2]}"/><text x="170" y="${H - 19}">Stufe 2</text><rect x="240" y="${H - 30}" width="14" height="14" fill="${col[3]}"/><text x="260" y="${H - 19}">Stufe 3 (außen)</text><rect x="372" y="${H - 31}" width="26" height="16" rx="8" fill="#ffb300"/><text x="385" y="${H - 19}" font-size="11" font-weight="bold" text-anchor="middle" fill="#3e2723">${seg}</text><text x="406" y="${H - 19}" fill="#78909c">= Stücke je Abschnitt · Punkt am Gebäude = Stücke beim Aufstellen (Straße + Anschluss) · Schätzwerte · grün = Luftkreis</text></g></svg>`;
