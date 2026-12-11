@@ -2,7 +2,7 @@
 "use strict";
 const KEY = "sg_state_v2";
 /* Handel steht ganz hinten (Alex, 12/2026: wird noch nicht genutzt) */
-const TABS = [["ship","🛠️ Schiffe & Fitting"],["inv","📦 Mein Inventar"],["make","🏭 Herstellen"],["prices","🏷️ Markt & Preise"],["trade","💱 Handel"],["data","💾 Daten"]];
+const TABS = [["ship","🛠️ Schiffe & Fitting"],["inv","📦 Mein Inventar"],["make","🏭 Herstellen"],["colony","🌱 Kolonie"],["prices","🏷️ Markt & Preise"],["trade","💱 Handel"],["data","💾 Daten"]];
 const CATS = ["Erz","Zwischenprodukt","Endprodukt","Treibstoff"];
 const nf = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 2});
 const fmt = n => nf.format(n), money = n => fmt(Math.abs(n) >= 10 ? Math.round(n) : n) + " Cr";  /* Beträge ab 10 Cr auf ganze Credits */
