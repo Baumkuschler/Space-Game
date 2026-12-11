@@ -44,3 +44,12 @@ test('colony corridor network: need per stage and what is missing', () => {
   assert.equal(app.state.colony.net.k, 3); assert.equal(app.state.colony.net.g, 60);
   app.colNetSet('seg', '4'); assert.equal(app.state.colony.net.seg, 4); assert.equal(app.state.colony.net.k, 3);
 });
+test('colony pieces per building add up to the stage totals', () => {
+  const st = app.colItems();
+  for (const stock of [{}, {seg: 5, spur: 2}]) for (const s of st) {
+    const sum = s.items.reduce((a, x) => a + app.colPieces(x.id, stock), 0);
+    const prev = s.n > 1 ? app.colNetNeed(s.n - 1, stock).g : 0;
+    assert.equal(sum, app.colNetNeed(s.n, stock).g - prev);
+  }
+  assert.equal(app.colPlanId('Gewächshaus Kraut 4'), 'ghH#4'); assert.equal(app.colPlanId('Kuppel 3'), 'dome#3'); assert.equal(app.colPlanId('Mühle'), 'mill#1');
+});
