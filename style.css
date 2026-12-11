@@ -141,3 +141,4 @@ input.vstock{width:80px;min-height:36px;padding:4px 8px}
 .seg .tab.on .rank{color:var(--acx);opacity:.85}
 
 .colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;margin:6px 0}
+table tr.best td { background: color-mix(in srgb, var(--ac) 14%, transparent); }

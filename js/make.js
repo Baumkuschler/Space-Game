@@ -277,7 +277,7 @@ function renderMake() {
   const expl = {step: 'Zutaten werden zum Kaufpreis gekauft (eingetragen, sonst ' + fmt(buyPct()) + ' % vom Grundpreis). Jedes gekaufte Stück macht die nächste Zutat teurer.',
     own: 'Die Zutaten hast du schon (zum Beispiel selbst abgebaut). Es zählen nur Gebühren und Zeit.',
     chain: 'Alle Vorprodukte stellst du selbst her, gekauft werden nur die Grundstoffe. Zeit und Gebühren aller Schritte zählen mit. Das Erzschmelzen ist nicht enthalten (siehe Schmelzrezepte unten).'}[calc] || '';
-  return `<div class="card"><div class="row">
+  return mineCard() + `<div class="card"><div class="row">
   <label>Suche<input data-mk="q" type="search" value="${esc(ui.mk.q || '')}" placeholder="Produkt oder Zutat…"></label>
   <label>Rechnung<select data-mk="calc">${calcs.map(([v, l]) => `<option value="${v}"${calc === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
   ${ySel()}<label>Preisbasis<select data-hst><option value="*">Beste Preise (alle Stationen)</option>${opts(state.stations, ui.hst)}</select></label></div>
