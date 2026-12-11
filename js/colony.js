@@ -92,6 +92,12 @@ function renderColony() {
   return `<h2>🌱 Kolonie</h2>${status}${stages}
   <details class="card"><summary><b>Gebäude: Strom, Arbeitsplätze, Leistung</b></summary>${bt}
     <div class="sub">Bausätze gibt es nur in 40 Eridani B (kaufen oder in der Fabrik bauen). tau Ceti kauft sie nur an. Limit 35 Gebäude; ob Gangstücke mitzählen, ist offen.</div></details>
+  <details class="card" open><summary><b>Anschließen: Gangnetz, Knoten, Luftkuppeln</b></summary><ul>
+    <li><b>„Kein freier Anschluss in der Nähe“:</b> Setz einen Gangknoten in einen bestehenden Gang, das gibt zwei neue Anschlüsse. „Gang“ darüber macht ihn wieder zum geraden Stück.</li>
+    <li><b>Gangstück</b> (790 Cr): gerades Stück, verlängert das Netz. <b>Gangknoten</b> (7.900 Cr): 4 Anschlüsse, hier verzweigt das Netz.</li>
+    <li><b>Luftkuppel:</b> auch eine 4er-Kreuzung im Gangnetz und verteilt Luft im Umkreis. Gebäude ohne Kuppel in Reichweite arbeiten nicht.</li>
+    <li><b>Klonkammern</b> docken direkt am Klonzentrum an, so viele, wie es Anschlusspunkte hat.</li></ul>
+    <div class="sub"><b>Layout:</b> Vom Verwaltungszentrum eine lange gerade Hauptstraße ziehen. Alle paar Gangstücke einen Knoten oder eine Luftkuppel einsetzen: zwei Anschlüsse führen die Straße weiter, links und rechts kommt je ein Gebäude dran. Kuppeln so verteilen, dass jedes Gebäude nah an einer steht. Klonzentrum an einen Seitenarm, Kammern rundherum. Offen: Anschlusszahl von Verwaltungs- und Klonzentrum, Reichweite der Kuppel, ob Gänge zu den 35 zählen.</div></details>
   <details class="card"><summary><b>Ketten und Verhältnisse</b></summary><ol>
     <li>Abbau-Fahrzeug gräbt 67,2 Rohboden/h, genau genug für 1 Mischanlage.</li>
     <li>Mischanlage macht mit Dünger (oder Schlacke) 67,2 Fruchtbare Erde/h, genug für 9 Heilkraut- oder 5,6 Weizen-Gewächshäuser.</li>
