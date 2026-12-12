@@ -138,7 +138,7 @@ function renderColony() {
     <div class="sub"><b>Layout:</b> Vom Verwaltungszentrum eine lange gerade Hauptstraße ziehen. Alle paar Gangstücke einen Knoten oder eine Luftkuppel einsetzen: zwei Anschlüsse führen die Straße weiter, links und rechts kommt je ein Gebäude dran. Kuppeln so verteilen, dass jedes Gebäude nah an einer steht. Klonzentren an die ersten Knoten, je 5 Kammern rundherum. Das Verwaltungszentrum hat nur einen Anschluss (Osten). Offen: Anschlusszahl des Klonzentrums, Reichweite der Kuppel, ob Gänge zu den 35 zählen.</div></details>
   <details class="card"><summary><b>Ketten und Verhältnisse</b></summary><ol>
     <li>Abbau-Fahrzeug gräbt 67,2 Rohboden/h, genau genug für 1 Mischanlage.</li>
-    <li>Mischanlage macht mit Dünger (oder Schlacke) 67,2 Fruchtbare Erde/h, genug für 9 Heilkraut- oder 5,6 Weizen-Gewächshäuser.</li>
+    <li>Mischanlage macht mit Dünger (oder Schlacke) 67,2 Fruchtbare Erde/h, genug für 9 Heilkraut-, 5,6 Weizen- oder 4,7 Hanf-Gewächshäuser (Weizen braucht 12, Hanf 14,4 Erde pro Stunde, im Spiel geprüft 12.12.).</li>
     <li>Gewächshäuser liefern Ernte plus gleich viel Pflanzenreste; Wasser: Hanf 5,2, Weizen 4,3, Heilkraut 2,6 pro Stunde.</li>
     <li>Insektenfarm macht aus 33,6 Resten 26 Protein + 16,8 Dünger, genau der Dünger für 1 Mischanlage.</li>
     <li>Klonkammer macht 3,9 Klone/h aus je 1 Protein, das reicht für 1 Gewächshaus (12 Plätze).</li></ol>
@@ -146,11 +146,14 @@ function renderColony() {
   <details class="card"><summary><b>Was sich lohnt (Veredelung)</b></summary>${vt}
     <div class="sub"><b>Erd-Whisky genau:</b> Ein Weizen-Gewächshaus gibt 12 Weizen/h, die Mühle macht daraus 12 Schrot, das Labor (Weltraumlift tau Ceti h, 1 Min je Flasche) daraus 4 Whisky. Eine Flasche bringt bei Normalbestand 2.550 Cr (Grundpreis 3.000 × 0,85), also ~10.200 Cr pro Stunde und Gewächshaus. Das ist Umsatz: Schrot und Wasser roh verkauft brächten schon ~2.660 + ~2.860 Cr, der Mehrwert des Labors ist also ~4.700 Cr/h. Verkaufst du viele auf einmal, fällt der Preis: 20 Flaschen bringen im Schnitt ~2.170 Cr (die letzte ~1.890), 40 Flaschen ~1.930 Cr. Wie schnell der Markt sich erholt, ist nicht gemessen.</div>
     <div class="sub">Whisky, Medizinkisten und Booster haben in tau Ceti nur Normalbestand 20, der Preis fällt schnell. 40 Eridani B kauft Bergbau-Booster mit Normalbestand 500 an; dort bricht der Preis nicht ein. Hanf und Protein haben dort ebenfalls sehr große Märkte.</div></details>
+  <details class="card"><summary><b>Genussmittel-Boost im Verwaltungszentrum</b></summary>
+    <div class="sub">Im Spiel geprüft 12.12.: Legst du im Verwaltungszentrum ein Genussmittel ein, arbeiten <b>alle Gebäude 1,1× so schnell</b> (+10 %). Ein Erd-Whisky wirkt etwa 2 Stunden (6 Flaschen Vorrat reichten für gut 12,5 h, also ~2,1 h je Flasche). Weitere Genussmittel im selben Fach: Echter Kaffee, Medizinkiste, Papierbuch, Schallplatte (Wirkdauer noch nicht gemessen).</div>
+    <div class="sub"><b>Lohnt es sich?</b> Ein Whisky alle ~2,1 h kostet rund 1.200 Cr pro Stunde (2.550 Cr Verkaufswert). Der Boost bringt 10 % der Kolonie-Leistung. Das rechnet sich ab etwa 12.000 Cr/h Kolonie-Ertrag, also ab Stufe 2. In Stufe 1 (~4.000 Cr/h) verkaufst du den Whisky besser. Ob der Boost auch die Klonkammern schneller macht, ist nicht geprüft.</div></details>
   <details class="card"><summary><b>Bausätze in 40 Eridani B bauen, in tau Ceti verkaufen</b></summary>${kt}
     <div class="sub">Preise und Bestände in tau Ceti vom 11.12.2026. Jeder Verkauf erhöht den Bestand um 1, Preis = Normalpreis × √((normal + 3) / (Bestand + 3)), bei „max“ kauft der Markt nichts mehr. Fertig gekaufte Bausätze (z. B. Gewächshaus 189.750 Cr) weiterzuverkaufen ist Verlust.</div></details>
   <details class="card"><summary><b>Noch offen (im Spiel prüfen)</b></summary><ul>
-    <li>Läuft die Kolonie weiter, wenn du offline bist?</li><li>Sind die Raten pro Arbeitsplatz und Stunde (volles Weizen-Gewächshaus ≈ 12 Weizen/h)?</li>
-    <li>Zählen Gangstücke zum Limit von 35?</li><li>Hat die Luftkuppel eine Reichweite?</li><li>Wie schnell erholt sich der Marktbestand?</li></ul></details>`;
+    <li>Läuft die Kolonie weiter, wenn du offline bist?</li>
+    <li>Zählen Gangstücke zum Limit von 35?</li><li>Wie lange wirken Kaffee, Medizinkiste, Papierbuch und Schallplatte im Verwaltungszentrum?</li><li>Wie schnell erholt sich der Marktbestand?</li></ul></details>`;
 }
 function colNetSet(k, v) {
   state.colony = state.colony || {have: {}};
