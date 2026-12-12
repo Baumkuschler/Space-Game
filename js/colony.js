@@ -115,7 +115,7 @@ function renderColony() {
   const kt = colTbl(['Bausatz', 'Kosten selbst gebaut', 'Ankauf tau Ceti', 'Gewinn/Stück', 'Gewinn/Fabrik-Min', 'Bestand jetzt / normal / max', 'Stück bis Gewinn halbiert', 'Stück bis kein Gewinn'],
     COL_KITS.map(([n, c, p, m, s, h, z]) => [esc(n), colF(c), colF(p), colF(p - c), colF((p - c) / m), s, h, z]));
   const vt = colTbl(['Ernte → Produkt', 'Wo', 'Ertrag pro Gewächshaus (Cr/h)', 'Extra pro Stunde'], [
-    ['Weizen → Schrot → Erd-Whisky (3 Schrot + 7 Wasser)', 'Mühle + Labor', '~10.200', '1 Mühle, 28 Wasser'],
+    ['Weizen → Schrot → Erd-Whisky (3 Schrot + 7 Wasser = 1 Whisky)', 'Mühle + Labor im Weltraumlift tau Ceti h', '~10.200 (4 Whisky à 2.550)', '1 Mühle, 28 Wasser (2,3 Pumpen)'],
     ['Weizen → Schrot → Bio-Treibstoff (1 Schrot + 1 Wasser = 8)', 'Mühle + Raffinerie', '~7.000', '1 Mühle, 12 Wasser'],
     ['Heilkraut → Bergbau-Booster, verkauft in 40 Eridani B (6.584 Cr)', 'Labor', '~6.800', '7 Wasser'],
     ['Heilkraut → Booster in tau Ceti (4.870 Cr)', 'Labor', '~5.000', '7 Wasser'],
@@ -144,6 +144,7 @@ function renderColony() {
     <li>Klonkammer macht 3,9 Klone/h aus je 1 Protein, das reicht für 1 Gewächshaus (12 Plätze).</li></ol>
     <div class="sub">tau Ceti verkauft kein Wasser, also bestimmen die Pumpen, wie viel du im Labor veredeln kannst. Saatgut kommt fast komplett zurück, ein kleiner Startvorrat reicht.</div></details>
   <details class="card"><summary><b>Was sich lohnt (Veredelung)</b></summary>${vt}
+    <div class="sub"><b>Erd-Whisky genau:</b> Ein Weizen-Gewächshaus gibt 12 Weizen/h, die Mühle macht daraus 12 Schrot, das Labor (Weltraumlift tau Ceti h, 1 Min je Flasche) daraus 4 Whisky. Eine Flasche bringt bei Normalbestand 2.550 Cr (Grundpreis 3.000 × 0,85), also ~10.200 Cr pro Stunde und Gewächshaus. Das ist Umsatz: Schrot und Wasser roh verkauft brächten schon ~2.660 + ~2.860 Cr, der Mehrwert des Labors ist also ~4.700 Cr/h. Verkaufst du viele auf einmal, fällt der Preis: 20 Flaschen bringen im Schnitt ~2.170 Cr (die letzte ~1.890), 40 Flaschen ~1.930 Cr. Wie schnell der Markt sich erholt, ist nicht gemessen.</div>
     <div class="sub">Whisky, Medizinkisten und Booster haben in tau Ceti nur Normalbestand 20, der Preis fällt schnell. 40 Eridani B kauft Bergbau-Booster mit Normalbestand 500 an; dort bricht der Preis nicht ein. Hanf und Protein haben dort ebenfalls sehr große Märkte.</div></details>
   <details class="card"><summary><b>Bausätze in 40 Eridani B bauen, in tau Ceti verkaufen</b></summary>${kt}
     <div class="sub">Preise und Bestände in tau Ceti vom 11.12.2026. Jeder Verkauf erhöht den Bestand um 1, Preis = Normalpreis × √((normal + 3) / (Bestand + 3)), bei „max“ kauft der Markt nichts mehr. Fertig gekaufte Bausätze (z. B. Gewächshaus 189.750 Cr) weiterzuverkaufen ist Verlust.</div></details>
