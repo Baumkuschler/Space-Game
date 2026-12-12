@@ -142,7 +142,7 @@ function renderColony() {
     <li>Gewächshäuser liefern Ernte plus gleich viel Pflanzenreste; Wasser: Hanf 5,2, Weizen 4,3, Heilkraut 2,6 pro Stunde.</li>
     <li>Insektenfarm macht aus 33,6 Resten 26 Protein + 16,8 Dünger, genau der Dünger für 1 Mischanlage.</li>
     <li>Klonkammer macht 3,9 Klone/h aus je 1 Protein, das reicht für 1 Gewächshaus (12 Plätze).</li></ol>
-    <div class="sub">tau Ceti verkauft kein Wasser, also bestimmen die Pumpen, wie viel du im Labor veredeln kannst. Saatgut kommt fast komplett zurück, ein kleiner Startvorrat reicht.</div></details>
+    <div class="sub">tau Ceti verkauft kein Wasser, also bestimmen die Pumpen, wie viel du im Labor veredeln kannst. Saatgut kommt komplett zurück (Weizen: 1,2 rein, 1,2 raus pro Stunde, im Spiel geprüft 12.12.), ein kleiner Startvorrat reicht.</div></details>
   <details class="card"><summary><b>Was sich lohnt (Veredelung)</b></summary>${vt}
     <div class="sub">Whisky, Medizinkisten und Booster haben in tau Ceti nur Normalbestand 20, der Preis fällt schnell. 40 Eridani B kauft Bergbau-Booster mit Normalbestand 500 an; dort bricht der Preis nicht ein. Hanf und Protein haben dort ebenfalls sehr große Märkte.</div></details>
   <details class="card"><summary><b>Bausätze in 40 Eridani B bauen, in tau Ceti verkaufen</b></summary>${kt}
@@ -210,7 +210,7 @@ function colPlanSvg() {
 /* Produktionsübersicht (Fluss): Quellen → Kolonie-Gebäude → Produkte. Werte aus Spielkatalog 0.6.1, Strom/Plätze im Spiel bestätigt 11.12. */
 const COL_FLOW = {
   excav: [100, 130, 'Abbau-Fahrzeug', '67,2 Rohboden/h', 'b'], pump: [100, 300, 'Wasserpumpe', '12,1 Wasser/h · 8 Pl.', 'b'],
-  seed: [100, 440, 'Saatgut', 'Kauf, kommt fast ganz zurück', 's'], mixer: [330, 130, 'Mischanlage', '→ 67,2 Fruchtb. Erde/h', 'b'],
+  seed: [100, 440, 'Saatgut', 'Kauf, kommt ganz zurück', 's'], mixer: [330, 130, 'Mischanlage', '→ 67,2 Fruchtb. Erde/h', 'b'],
   gh: [560, 300, 'Gewächshaus', '12 Weizen · 7,2 Kraut · 14,4 Hanf', 'b'], insect: [790, 130, 'Insektenfarm', '33,6 Reste → 26 Prot. + 16,8 Dünger', 'b'],
   mill: [790, 245, 'Mühle', '12 Weizen → 12 Schrot', 'b'], pod: [1020, 130, 'Klonkammer', '3,9 Klone/h (je 1 Protein)', 'b'],
   cc: [1250, 130, 'Klonzentrum', '30 Plätze · max. 5 Kammern', 'b'],
