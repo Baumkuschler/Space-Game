@@ -7,10 +7,11 @@ const H = id => app.hullOf(id);
 const fit = (h, o) => ({...app.emptyFit(h), ...o});
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
-test('ship database has all six wiki ships with their slot layouts', () => {
-  assert.deepEqual([...app.HULLS.map(h => h.id)], ['Matsushima', 'Weasel', 'Moskva', 'GX3', 'Armadillo', 'Märzbach']);
+test('ship database has all nine ships (0.7.2) with their slot layouts', () => {
+  assert.deepEqual([...app.HULLS.map(h => h.id)], ['Matsushima', 'Tyr', 'Maulwurf', 'Argonaut', 'Weasel', 'Moskva', 'GX3', 'Armadillo', 'Märzbach']);
   const w = H('Weasel');
-  assert.deepEqual([w.hi, w.mid, w.lo, w.cpu, w.net, w.cargo, w.harness], [3, 3, 3, 114, 175, 250, 'M']);
+  assert.deepEqual([w.hi, w.mid, w.lo, w.cpu, w.net, w.cargo, w.harness, w.price, w.jump], [3, 3, 3, 114, 185, 250, 'M', 500000, true]);
+  for (const h of app.HULLS) assert.equal(h.price, app.REF[h.id], h.id);   // Schiffspreise = Spielkatalog
   assert.equal(H('GX3').hi, 0);
 });
 
@@ -88,8 +89,23 @@ test('game data: hull dynamo factors, Armadillo mining bonus, Sprungantrieb', ()
   const a = H('Armadillo'), f = fit(a, {hi: ['Bergbaulaser I', null, null]});
   close(app.fitStats(a, f).mine, 30 * 1.25);
   close(app.fitStats(a, {...f, lo: ['Abbauverstärker', null]}).mine, 30 * 1.35);
-  const w = H('Weasel'), j = app.fitStats(w, fit(w, {drive: 'Sprungantrieb I'}));
-  close(j.dynamo, 280); assert.equal(j.jw, 20); assert.equal(j.wf0 + j.wfA, 5); close(j.ws0 + j.wsA, 2.7);
+  // seit 0.7: Sprungantrieb im eigenen Sprung-Slot (5 CPU, 10 Netz, 10 % Verschleiß je Sprung), Antrieb bleibt
+  const w = H('Weasel'), j = app.fitStats(w, fit(w, {jump: 'Sprungantrieb I'}));
+  close(j.dynamo, 168); assert.equal(j.jw, 10); assert.equal(j.cpu, 5 + 5 + app.MOD['Kabelbaum M I'].cpu);
+  const m = H('Matsushima'); assert.equal(app.fitStats(m, fit(m, {jump: 'Sprungantrieb I'})).jw, null);   // kein Sprung-Slot
+  // altes Fitting mit Sprungantrieb als Antrieb wird umgezogen
+  const c = app.cleanFit(w, {...app.emptyFit(w), drive: 'Sprungantrieb I'});
+  assert.equal(c.drive, 'Antrieb I'); assert.equal(c.jump, 'Sprungantrieb I');
+});
+
+test('game data 0.7.2: new small ships Tyr, Maulwurf, Argonaut and hull warp bonuses', () => {
+  const t = H('Tyr'), ts = app.fitStats(t, app.stdFit(t));
+  close(ts.shield, 6000 * 1.25);                                     // Deflektor-Bonus +25 %
+  const mw = H('Maulwurf'); close(app.fitStats(mw, fit(mw, {hi: ['Bergbaulaser I', null]})).mine, 30 * 1.15);
+  const a = H('Argonaut'), as = app.fitStats(a, app.stdFit(a));
+  assert.equal(as.pod, 2000); close(as.wf0, 0.245); close(as.wfA, 0.49); close(as.ws0, 0.25);
+  const ms = app.fitStats(H('Matsushima'), app.stdFit(H('Matsushima')));
+  close(ms.wfA, 0.98 * 3.0612);                                      // Starter: +206 % Warp-Treibstoff
 });
 
 test('Nachbrenner counts under thrust only', () => {
@@ -230,8 +246,9 @@ test('in-game check 1: Weasel, 3× Bergbaulaser I, 3× Solarzelle, Kabelbaum M I
   assert.equal(Math.round(s.harLoad), 305);                           // Spiel: 305 / 325 kW
   assert.equal(Math.round(s.netS), 7);                                // Spiel: Leistung +7 kW
   assert.equal(s.bat, 3);
-  assert.equal(s.wf0 + s.wfA * 1, 4.5); assert.equal(s.ws0 + s.wsA * 1, 3.5);   // 1,5 E + 3,0 E je AU; 2,0 % + 1,5 % je AU
-  close((88.6 - s.wf0) / s.wfA, 29.03, 0.01);                         // Spiel: Warp-Reichweite ≈ 29,0 AU bei 88,6 E
+  // Staffel 1 im Spiel: 1,5 E + 3,0 E je AU, 2,0 % + 1,5 % je AU (Reichweite 29,0 AU bei 88,6 E); seit 0.7 ein Drittel Treibstoff:
+  close(s.wf0 + s.wfA, 1.47); close(s.ws0 + s.wsA, 0.875);
+  close((88.6 - s.wf0) / s.wfA, 89.91, 0.01);
   close(s.fuelFull, 0.02);
 });
 
@@ -243,7 +260,7 @@ test('in-game check 2: Armadillo, 2× Bergbaulaser II + I, 3× Solarzelle, Kabel
   assert.equal(Math.round(s.harLoad), 401);                           // Spiel: 401 / 470 kW
   assert.equal(Math.round(s.netT), 1);                                // Spiel: Leistung +1 kW
   close(s.fuelNow, 0.011);                                            // Spiel: Verbrauch jetzt 0,011 E/s
-  close((146.5 - s.wf0) / s.wfA, 58);                                 // Spiel: Warp-Reichweite ≈ 58,0 AU
+  close((146.5 - s.wf0) / s.wfA, 178.06, 0.01);                       // Staffel 1 im Spiel 58,0 AU, seit 0.7 Spieldaten 0,49 + 0,82 je AU
 });
 
 test('in-game check 3: GX3, 2× Solarzelle + Schmelze, Batterie I + 3× Frachtraumerweiterung II, Antrieb I, Schub 10 %', () => {
@@ -258,7 +275,7 @@ test('in-game check 3: GX3, 2× Solarzelle + Schmelze, Batterie I + 3× Frachtra
   close(s.fuelNow, 0.002);                                            // Spiel: Verbrauch jetzt 0,002 E/s
   assert.equal(Math.round(s.netT), 216);                              // Spiel: Leistung +216 kW (Schmelze aus)
   assert.equal(s.bat, 3);
-  close((395.9 - s.wf0) / s.wfA, 131.47, 0.01);                       // Spiel: Warp-Reichweite ≈ 131,5 AU
+  close((395.9 - s.wf0) / s.wfA, 403.48, 0.01);                       // Staffel 1 im Spiel 131,5 AU; seit 0.7 0,49 + 0,98 je AU
 });
 
 test('Station Mistral (tau Ceti): sell estimate = 85 % of base price matches the game at normal stock', () => {
@@ -266,6 +283,6 @@ test('Station Mistral (tau Ceti): sell estimate = 85 % of base price matches the
   // Spiel, Markt „Kesslers Laden“, 08.12.2026: Verkaufspreis bei normalem Lager
   const seen = {'Strukturplatten': 361, 'Träger': 714, 'Spulen': 722, 'Düsen': 816, 'Harte Fokuslinse': 565, 'Präzisionslinse': 735, 'Emitter': 2932,
     'Kabelbaum S I': 935, 'Leiterkabel': 314, 'Schaltkreise': 675, 'Läufe': 1258, 'Speicherzellen': 739, 'Photozellen': 450,
-    'Antrieb I': 1487, 'Kabelbaum M I': 16150, 'Kabelbaum L I': 31025, 'Sprungantrieb I': 147826};
+    'Antrieb I': 1487, 'Kabelbaum M I': 16150, 'Kabelbaum L I': 31025, 'Sprungantrieb I': 96087};   // Sprungantrieb seit 0.7 billiger (Grundpreis 113.043)
   for (const [g, p] of Object.entries(seen)) assert.ok(Math.abs(app.sellEst(g) - p) <= 1.5, `${g}: ${app.sellEst(g)} vs ${p}`);
 });

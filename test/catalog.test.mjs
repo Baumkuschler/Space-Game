@@ -33,16 +33,33 @@ test('game data: catalog stocks fill unmeasured goods, max stock only with catal
   app.state = app.defaults();
   assert.equal(app.nstock('Läufe'), 30); assert.equal(app.hstock('Läufe'), 200);
   assert.equal(app.hstock('Spulen'), 300);         // Normalbestand 40 gemessen = Katalog
-  assert.equal(app.hstock('Eisen'), null);         // Levante 1.800 ≠ Katalog 300
+  assert.equal(app.nstock('Eisen'), 3600); assert.equal(app.hstock('Eisen'), 24000); // Kernware: Katalog 300/2.000 × Tiefe 12 (Staffel 2)
   assert.equal(app.depth('Spulen'), 260);
 });
 
-test('game data: new recipes for Sprungantrieb I and Märzbach', () => {
+test('game data 0.7.2: recipes for Sprungantrieb I and Märzbach', () => {
   app.state = app.defaults();
   const j = app.state.recipes.find(r => r.out === 'Sprungantrieb I');
-  assert.equal(j.secs, 600); assert.equal(j.fee, 38500); assert.equal(j.where, 'Fabrik');
+  assert.equal(j.secs, 600); assert.equal(j.fee, 14900); assert.equal(j.where, 'Fabrik');   // Baugebühr seit 0.7: 14.900
   const m = app.state.recipes.find(r => r.out === 'Märzbach');
   assert.equal(m.where, 'Werft'); assert.equal(m.sys, 'Procyon');
-  assert.equal(app.JUMPS.tau.pro, 2); assert.equal(app.JUMPS.eri40.epseri, 1);
-  assert.equal(app.SYSINFO.eri40.warpRep, 100);
+  assert.equal(app.JUMPS.tau.pro, 2); assert.equal(app.JUMPS.eri40.epseri, 3);   // neue Sprungtor-Karte 0.7
+  assert.equal(app.SYSINFO.eri40.warpRep, 110);
+});
+
+test('game data 0.7.2: nine systems, market depth grows with pilots for mass goods only', () => {
+  app.state = app.defaults();
+  assert.equal(app.STATIONS.length, 9); assert.ok(app.state.stations.some(s => s.id === 'sir'));
+  assert.equal(app.GAME_VER, '0.7.2-alpha');
+  assert.equal(app.depthF(), 1);
+  app.state.settings.pilots = 50;
+  const f = (50 / 5) ** 0.9;
+  assert.ok(Math.abs(app.depthF() - f) < 1e-9);
+  assert.ok(Math.abs(app.nstock('Eisen') - 3600 * f) < 1e-6);   // Massenware wächst
+  assert.equal(app.nstock('Läufe'), 30 * f > 30 && app.DEPTH_SCALE.has('Läufe') ? 30 * f : 30);
+  assert.equal(app.nstock('Weasel'), app.CAT_STOCK.Weasel[0]);  // Schiffe wachsen nicht
+  app.state.settings.depthF = 2; assert.equal(app.depthF(), 2);
+  delete app.state.settings.pilots; delete app.state.settings.depthF;
+  assert.equal(app.REF['Sprungantrieb I'], 113043); assert.equal(app.REF['Märzbach'], 9300000);
+  assert.ok(app.FIXED.has('Funkelstern') && app.depth('Funkelstern') === Infinity);
 });

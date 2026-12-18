@@ -214,7 +214,7 @@ document.addEventListener("change", e => {
   else if (d.set) {
     const v = parseNum(t.value);
     if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
-    else if (d.set === "sellPct" || d.set === "buyPct" || d.set === "nstockDef") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
+    else if (d.set === "sellPct" || d.set === "buyPct" || d.set === "nstockDef" || d.set === "pilots" || d.set === "depthF") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
     else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
   } else if (d.edit) {
     const [kind, id, field] = d.edit.split("|"), o = kind === "good" ? G(id) : S(id);

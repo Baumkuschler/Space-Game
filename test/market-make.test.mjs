@@ -53,17 +53,18 @@ test('Altes getrenntes Inventar (Verkaufswert) wird zum gemeinsamen Bestand', ()
   assert.equal(s.val, undefined);
 });
 
-test('Normalbestände aus Station Levante: Preis bei diesem Bestand = 85 % vom Grundpreis', () => {
+test('Normalbestände aus den Spieldaten: Preis bei diesem Bestand = 85 % vom Grundpreis', () => {
   const app = load();
-  assert.equal(app.nstock('Eisen'), 1800);
-  assert.equal(app.nstock('Silikatgestein'), 16000);
+  // Staffel 1 in Levante gemessen: Eisen 1.800, Silikatgestein 16.000; Staffel 2 laut Spieldaten (Kernware × 12 bzw. Katalog)
+  assert.equal(app.nstock('Eisen'), 3600);
+  assert.equal(app.nstock('Silikatgestein'), app.CAT_STOCK.Silikatgestein[0]);
   // Läufe standen in Levante bei 55 Stück (Normalbestand 30): 948 Cr im Spiel
   const p = app.sellEst('Läufe') * Math.sqrt((app.nstock('Läufe') + 3) / (55 + 3));
   assert.ok(Math.abs(p - 948) < 1.5, String(p));
-  // Helium-3 bei 50 Stück: 2.231 Cr im Spiel = 85 % vom Grundpreis mit +5 % Aufschlag in 40 Eridani B, Normalbestand 50 (Spieldaten)
-  assert.equal(app.nstock('Helium-3'), 50);
-  const h = app.price('Helium-3', 'eri40', 'sell') * Math.sqrt((app.nstock('Helium-3') + 3) / (50 + 3));
-  assert.ok(Math.abs(h - 2231) < 1.5, String(h));
-  // Helium-3-Eis bei 500 Stück: 133 Cr im Spiel
+  // Staffel 1: Helium-3 in 40 Eridani B 2.231 Cr bei Bestand 50 (+5 % Aufschlag). Spieldaten 0.7.2: Normalbestand 440,
+  // Helium-3 ist Ursprungsware mit +35,2 % je Sprung → in 40 Eridani B 85 % × 2.500 × 1,352
+  assert.equal(app.nstock('Helium-3'), 440);
+  assert.ok(Math.abs(app.price('Helium-3', 'eri40', 'sell') - 2500 * 0.85 * 1.352) < 1.5);
+  // Helium-3-Eis: 133 Cr im Spiel (Staffel 1), Spieldaten gleich
   assert.ok(Math.abs(app.price('Helium-3-Erz', 'eri40', 'sell') - 133) < 1.5);
 });

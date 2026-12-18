@@ -5,12 +5,14 @@
 function tierOf(r) { return r.tier || (outsOf(r).some(o => / II$/.test(G(o.good)?.name || o.good)) ? 2 : 1); }
 /* Standort = System, in dem du verarbeitest: überall verfügbare Rezepte plus die Rezepte dieses Systems. '' = alle Systeme.
    Standard tau Ceti (Alex, 12/2026: dort wird gehandelt, die anderen Systeme liegen zu weit weg). */
-function recOk(r) { return (!ui.tier || tierOf(r) === +ui.tier) && (!ui.loc || !r.sys || r.sys === ui.loc); }
+/* r.sys: ein System oder mehrere, durch Komma getrennt (z. B. „40 Eridani B, Sirius“) */
+const sysList = r => r.sys ? String(r.sys).split(',').map(x => x.trim()).filter(Boolean) : [];
+function recOk(r) { return (!ui.tier || tierOf(r) === +ui.tier) && (!ui.loc || !r.sys || sysList(r).includes(ui.loc)); }
 const LOC_DEF = 'tau Ceti';
 ui.tier = (() => { try { return localStorage.getItem('sg_tier') || ''; } catch (e) { return ''; } })();
 ui.loc = (() => { try { const v = localStorage.getItem('sg_loc'); return v == null ? LOC_DEF : v === '-' ? LOC_DEF : v; } catch (e) { return LOC_DEF; } })();
 function tierBar() {
-  const locs = [...new Set([LOC_DEF, ...state.recipes.map(r => r.sys).filter(Boolean)])];
+  const locs = [...new Set([LOC_DEF, ...STATIONS.map(x => x.system), ...state.recipes.flatMap(sysList)])];
   return `<label>Stufe<select data-tier><option value="">Alle</option><option value="1"${ui.tier === '1' ? ' selected' : ''}>Stufe I</option><option value="2"${ui.tier === '2' ? ' selected' : ''}>Stufe II</option></select></label><label title="Überall verfügbare Rezepte plus die Rezepte dieses Systems">Standort (System)<select data-loc>${locs.map(l => `<option value="${esc(l)}"${ui.loc === l ? ' selected' : ''}>${esc(l)}${l === LOC_DEF ? ' (Standard)' : ''}</option>`).join('')}<option value=""${!ui.loc ? ' selected' : ''}>Alle Systeme</option></select></label>`;
 }
 const recName = r => r.label || G(r.out)?.name || '?';

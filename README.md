@@ -81,7 +81,7 @@ ones define):
 | File | Contents |
 | --- | --- |
 | `js/data.js` | Stations, recipes (`DATA`, `DATA2`), volumes, default state |
-| `js/catalog.js` | Game data from the spacegame-credit-companion catalog (MIT, see docs/THIRD-PARTY-NOTICES.md): stocks, markups, jumps, repair costs, ore belts |
+| `js/catalog.js` | Generated game data (base prices, volumes, normal/max stocks, markups, jumps, repair costs, ore belts, market model) for all 9 systems. Regenerate after a game update with `python3 tools/spieldaten.py <path>/SpaceGameClient.dll <version>` (the client embeds the game's content YAML since 0.7). Until 0.6.1 this came from the spacegame-credit-companion catalog (see docs/THIRD-PARTY-NOTICES.md). |
 | `js/state.js` | State, saving in the browser, price import |
 | `js/core.js` | Helpers, reference prices, sell-price model, checks, keyboard |
 | `js/trade.js` | Handel tab |
