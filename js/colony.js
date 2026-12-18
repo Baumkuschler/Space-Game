@@ -1,5 +1,5 @@
 /* Kolonie: Ausbau in drei Stufen bis 35 Gebäude, abhakbar, dazu Ketten, Veredelung und Bausatz-Gewinne.
-   Werte aus dem Spielkatalog 0.6.1 (colonyBuildings) und Alex' Marktbildern vom 11.12.2026 (tau Ceti / 40 Eridani B). */
+   Werte aus dem Spielkatalog 0.6.1 (colonyBuildings, mit Spieldaten 0.7.2 abgeglichen: Strom, Plätze, Raten unverändert) und Alex' Marktbildern vom 11.12.2026 (tau Ceti / 40 Eridani B). */
 "use strict";
 /* key: [Name, Strom kW (+ erzeugt, − verbraucht), Arbeitsplätze, Klone/h erzeugt, Leistung pro Stunde] */
 const COL_B = {
@@ -44,7 +44,7 @@ function colBalance(have) {
 }
 const colTbl = (h, rows) => `<div class="tw"><table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const colF = x => Math.round(x).toLocaleString('de-DE');
-/* Bausatz-Gewinne: selbst gebaut in 40 Eridani B (Gebühr + Bauteile zu 115 %), Ankauf tau Ceti laut Bild 11.12. */
+/* Bausatz-Gewinne: selbst gebaut in 40 Eridani B (Gebühr + Bauteile zu 115 %), Ankauf tau Ceti laut Bild 11.12. (Staffel 1; Lager wurden zu Staffel 2 zurückgesetzt) */
 const COL_KITS = [
   ['Solarfeld', 28980, 47347, 3, '70 / 70 / 140', 40, 70],
   ['Insektenfarm', 61971, 94809, 6, '30 / 30 / 60', 16, 30],
@@ -126,7 +126,7 @@ function renderColony() {
     ['Hanf / Weizen / Heilkraut roh', '–', '~2.310 / 2.200 / 1.970', '–']]);
   return `<h2>🌱 Kolonie</h2>${status}${stages}
   <details class="card"><summary><b>Gebäude: Strom, Arbeitsplätze, Leistung</b></summary>${bt}
-    <div class="sub">Bausätze gibt es nur in 40 Eridani B (kaufen oder in der Fabrik bauen). tau Ceti kauft sie nur an. Limit 35 Gebäude; ob Gangstücke mitzählen, ist offen.</div></details>
+    <div class="sub">Bausätze gibt es seit 0.7 in 40 Eridani B und Sirius (kaufen oder in der Fabrik bauen). tau Ceti kauft sie nur an. Eine Kolonie geht nur in 40 Eridani B und Sirius (Procyon hat seit 0.7 keinen Weltraumlift mehr). Limit 35 Gebäude; ob Gangstücke mitzählen, ist offen.</div></details>
   <details class="card" open><summary><b>Produktionsübersicht: was woraus entsteht</b></summary>${colFlowSvg()}<div class="sub">Pro Gebäude und Stunde bei voller Besetzung. Strom (Solarfeld +135 kW), Atemluft (Luftkuppel) und Arbeiter (Klonzentrum) brauchen alle Arbeitsgebäude. Labor- und Raffinerie-Rezepte laufen auf der Station, nicht in der Kolonie. Biomasse-Startkultur (für ein selbstgebautes Klonzentrum) = 16 Protein + 16 Klone + 3 Heilkraut. Expeditionen startest du an der Forschungsstation; die Klone dafür kommen aus den Klonzentren.</div></details>
   <details class="card" open><summary><b>Anordnungsplan: von innen (Stufe 1) nach außen (Stufe 3)</b></summary><div class="sub" style="color:var(--bad)"><b>Nur Schema, nicht maßstabsgetreu:</b> Die Grafik zeigt Reihenfolge und welches Gebäude an welchem Knoten hängt. Abstände und Gangstück-Zahlen stimmen nicht mit den echten Größen überein (Solarfelder und Klonzentrum sind viel größer). Ein maßstabsgetreuer Plan folgt, sobald die Maße aus dem Spiel gemessen sind.</div><div class="sub" style="border-left:3px solid var(--bad);padding-left:8px"><b>Wichtig, Luft (im Spiel geprüft 11.12.):</b> Jedes Arbeitsgebäude muss im <b>grünen Luftkreis</b> stehen, sonst meldet es „keine Luftkuppel in Reichweite“ und steht still. Der Kreis ist groß (Durchmesser etwa 2 Kuppelbreiten) und wird beim Anwählen eines Gebäudes angezeigt. Mehrere Knoten mit Gebäuden passen hinein, Gebäude außerhalb brauchen eine weitere Kuppel. Ein Gebäude im Kreis zeigt unter „Luft“: versorgt. Klonzentrum, Klonkammern und Solarfelder brauchen keine Luft und dürfen weiter weg stehen.</div>${colPlanSvg()}
     ${[1, 2, 3].map(n => `<div class="sub" style="margin-top:8px"><b>Stufe ${n}:</b></div><ol style="margin:4px 0">${COL_STEPS[n].map(x => `<li>${x}</li>`).join('')}</ol>`).join('')}
@@ -153,7 +153,7 @@ function renderColony() {
   <details class="card"><summary><b>Forschungsstation und Expeditionen</b></summary>
     <div class="sub">Im Spiel geprüft 12.12.: Die Forschungsstation braucht 20 kW, Luft und Arbeitsklone (8 Plätze). Über „Expedition starten“ schickst du ein Team los. <b>Jedes Teammitglied kostet 3 Klone, das volle Team (8) also 24.</b> Die Klone kommen aus den Klonzentren, nicht aus der Liftstation. Mögliche Beute: Silikatgestein, Kohlenstoff-Chondrit, Eisen-Nickel-Erz, Kristallgeode, Meteoriteneisen, Alien-Bruchstück.</div>
     <div class="sub">Die Station steht nicht im Stufenplan. Sie passt als 35. Gebäude auf den freien Reserveplatz. Ein volles Team braucht 24 Klone, ein Klonzentrum speichert nur 30, also vorher volllaufen lassen. <b>Noch nicht gemessen:</b> wie lange eine Expedition dauert, wie viel Beute sie bringt, ob die Klone zurückkommen und was die Beute wert ist. Erst damit lässt sich sagen, ob sich Expeditionen gegenüber Gewächshäusern lohnen.</div></details>
-  <details class="card"><summary><b>Bausätze in 40 Eridani B bauen, in tau Ceti verkaufen</b></summary>${kt}
+  <details class="card"><summary><b>Bausätze in 40 Eridani B oder Sirius bauen, in tau Ceti verkaufen</b></summary>${kt}<div class="sub">Preise und Lager laut Marktbildern vom 11.12. (Staffel 1). Seit Staffel 2 wurden die Lager zurückgesetzt; die Spanne (+35,2 % Aufschlag in tau Ceti) gilt laut Spieldaten 0.7.2 weiter.</div>
     <div class="sub">Preise und Bestände in tau Ceti vom 11.12.2026. Jeder Verkauf erhöht den Bestand um 1, Preis = Normalpreis × √((normal + 3) / (Bestand + 3)), bei „max“ kauft der Markt nichts mehr. Fertig gekaufte Bausätze (z. B. Gewächshaus 189.750 Cr) weiterzuverkaufen ist Verlust.</div></details>
   <details class="card"><summary><b>Noch offen (im Spiel prüfen)</b></summary><ul>
     <li>Läuft die Kolonie weiter, wenn du offline bist?</li>
@@ -215,7 +215,7 @@ function colPlanSvg() {
   return s;
 }
 
-/* Produktionsübersicht (Fluss): Quellen → Kolonie-Gebäude → Produkte. Werte aus Spielkatalog 0.6.1, Strom/Plätze im Spiel bestätigt 11.12. */
+/* Produktionsübersicht (Fluss): Quellen → Kolonie-Gebäude → Produkte. Werte aus Spielkatalog 0.6.1 (0.7.2 unverändert), Strom/Plätze im Spiel bestätigt 11.12. */
 const COL_FLOW = {
   excav: [100, 130, 'Abbau-Fahrzeug', '67,2 Rohboden/h', 'b'], pump: [100, 300, 'Wasserpumpe', '12,1 Wasser/h · 8 Pl.', 'b'],
   seed: [100, 440, 'Saatgut', 'Kauf, kommt ganz zurück', 's'], mixer: [330, 130, 'Mischanlage', '→ 67,2 Fruchtb. Erde/h', 'b'],

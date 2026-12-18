@@ -8,7 +8,7 @@ const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps * Math.max(
 
 test('every good with a wiki base price has a wiki minimum below it (except fixed prices)', () => {
   for (const [g, b] of Object.entries(app.REF)) {
-    if (g === 'Sprungtank, gefüllt') { assert.equal(app.MINP[g], undefined); continue; }
+    if (app.FIXED.has(g)) { assert.equal(app.MINP[g], undefined); continue; }   // Festpreis (Sprungtank gefüllt, Frachtdaten, Funkelstern)
     assert.ok(app.MINP[g] > 0 && app.MINP[g] < b, g);
   }
 });
@@ -49,7 +49,7 @@ test('sellRev follows the in-game stock curve: price × √(a ÷ (a + k)) down t
   // Markt nimmt bis zum Mindestpreis: im Spiel 170 Stück (Lager 30 → 200)
   const D = app.depth(g, p0);
   assert.ok(Math.abs(D - 170) < 2, String(D));
-  close(app.sellRev(g, p0, D).last, app.MINP[g], 0.01);
+  close(app.sellRev(g, p0, D).last, app.MINP[g], 0.02);   // Höchstbestand 200 erreicht knapp vor dem Mindestpreis (40 % × 85 %)
   const over = app.sellRev(g, p0, D * 2);
   close(over.sold, D); close(over.rev, app.sellRev(g, p0, D).rev);
   app.state.settings.qtyOff = true;
@@ -89,13 +89,13 @@ test('calibStock inverts the average price shown in the game; own entry wins', (
   close(app.calibStock(g, p0, 100, avg), 77, 1e-4);
   assert.equal(app.calibStock(g, p0, 100, p0), Infinity);
   app.state = app.defaults();
-  assert.equal(app.nstock('Nickel'), 600);      // gemessen in Station Levante
+  assert.equal(app.nstock('Nickel'), 1200);     // Spieldaten 0.7.2: Kernware 100 × Tiefe 12 (Staffel 1 gemessen 600)
   assert.equal(app.nstock('Protein'), 30);      // nicht gemessen: Spieldaten (CAT_STOCK)
   assert.equal(app.nstock('Gibtsnicht'), 40);   // ohne Daten: Standard
   app.state.settings.nstockDef = 100;
   assert.equal(app.nstock('Gibtsnicht'), 100);
   assert.equal(app.nstock('Protein'), 30);
-  assert.equal(app.nstock('Nickel'), 600);
+  assert.equal(app.nstock('Nickel'), 1200);
   assert.equal(app.nstock('Läufe'), 30);
 });
 

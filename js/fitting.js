@@ -1,25 +1,29 @@
 /* Schiffe & Module (Daten), Fitting-Bilanz und Optimierer */
 "use strict";
 /* ---- Schiffe & Fitting ---- */
-/* Schiffe laut Fan-Wiki (Schiffsseiten, Stand 12/2026, Spielversion 0.6.1-alpha).
+/* Schiffe laut Spieldaten 0.7.2-alpha (Staffel 2, eingebettet im Spiel-Client; vorher Fan-Wiki 0.6.1).
    hull = Struktur (Rumpf), armor = Ablator (Panzerung), spd = Rumpf-Geschwindigkeit (zum Antriebstempo addiert),
-   base = Grundlast in kW (dauernd), harness = Kabelbaum-Größe, tank = Treibstofftank (E).
-   dyn = Dynamo-Faktor des Rumpfs: Weasel 1,4 (Wiki und im Spiel: Antrieb I liefert 168 statt 120 kW), Armadillo 1 (im Spiel: Antrieb II 180 kW),
-   GX3 1 (im Spiel: Antrieb I 120 kW); Matsushima 1, Moskva 1,8 und Märzbach 1 laut Spieldaten (catalog.js). dynOk = im Spiel bestätigt.
-   yieldPct = Abbau-Bonus des Rumpfs (Spieldaten: Armadillo +25 %), addiert sich mit Abbauverstärkern. */
+   base = Grundlast in kW (dauernd), harness = Kabelbaum-Größe, tank = Treibstofftank (E), net = Netz samt 10 für den Sprung-Slot.
+   dyn = Dynamo-Faktor des Rumpfs (Weasel 1,4, Armadillo 1, GX3 1 im Spiel bestätigt = dynOk), jump = hat einen Sprung-Slot (Sprungantrieb).
+   yieldPct = Abbau-Bonus des Rumpfs (addiert sich mit Abbauverstärkern), shPct = Deflektor-Bonus des Rumpfs (Tyr +25 %),
+   wfPct/wsPct = Warp-Treibstoff/-Verschleiß des Rumpfs in % (Matsushima +206 % Treibstoff, Argonaut −50 % beides),
+   pod = Frachtkiste (m³, Argonaut, hält 48 h), fixed = fest eingebaute Fähigkeit (belegt keinen Slot). */
 const HULLS = [
-  {id:'Matsushima', role:'Starter', price:43400, cargo:121, hi:2, mid:2, lo:2, cpu:38, net:78, hull:1300, armor:1300, spd:0, turn:14, tank:100, base:8, harness:'S', dyn:1, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
-  {id:'Weasel', role:'Allrounder', price:120000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:175, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, dynOk:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
-  {id:'Moskva', role:'Kampf', price:350000, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:228, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1.8, from:'Procyon', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
-  {id:'GX3', role:'Transport', price:350000, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:150, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, dynOk:true, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
-  {id:'Armadillo', role:'Bergbau', price:350000, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:162, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, yieldPct:25, from:'40 Eridani B', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
-  {id:'Märzbach', role:'Luxus', price:7800000, cargo:60, hi:2, mid:3, lo:3, cpu:104, net:156, hull:1600, armor:1600, spd:60, turn:22, tank:120, base:12, harness:'M', dyn:1, from:'Procyon (Bau)', std:{drive:'Antrieb II', harness:'Kabelbaum M I', hi:[], mid:[], lo:['Batterie I']}}
+  {id:'Matsushima', role:'Starter', price:43400, cargo:121, hi:2, mid:2, lo:2, cpu:38, net:78, hull:1300, armor:1300, spd:0, turn:14, tank:100, base:8, harness:'S', dyn:1, wfPct:206.12, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
+  {id:'Tyr', role:'Kampf (klein)', price:65000, cargo:80, hi:1, mid:2, lo:3, cpu:98, net:135, hull:2500, armor:2500, spd:10, turn:25, tank:130, base:8, harness:'S', dyn:1.2, shPct:25, fixed:'Täuschkörper', from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:['Deflektor-Modul I'], lo:['Batterie I']}},
+  {id:'Maulwurf', role:'Bergbau (klein)', price:73800, cargo:200, hi:2, mid:3, lo:2, cpu:80, net:120, hull:3000, armor:1000, spd:-5, turn:15, tank:150, base:10, harness:'M', dyn:0.8, yieldPct:15, fixed:'Tarnfeld', from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
+  {id:'Argonaut', role:'Transport (klein)', price:100000, cargo:10, pod:2000, hi:0, mid:2, lo:5, cpu:75, net:100, hull:3200, armor:800, spd:-25, turn:8, tank:300, base:15, harness:'S', dyn:0.8, wfPct:-50, wsPct:-50, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
+  {id:'Weasel', role:'Allrounder', price:500000, cargo:250, hi:3, mid:3, lo:3, cpu:114, net:185, hull:2000, armor:2000, spd:15, turn:12, tank:150, base:12, harness:'M', dyn:1.4, dynOk:true, jump:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum M I', hi:['Bergbaulaser I'], mid:[], lo:['Batterie I']}},
+  {id:'Moskva', role:'Kampf', price:1475300, cargo:80, hi:4, mid:3, lo:3, cpu:141, net:238, hull:3000, armor:3000, spd:20, turn:18, tank:200, base:14, harness:'L', dyn:1.8, jump:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:[], mid:[], lo:['Batterie I']}},
+  {id:'GX3', role:'Transport', price:1475300, cargo:3000, hi:0, mid:3, lo:4, cpu:95, net:160, hull:2000, armor:1600, spd:-50, turn:6, tank:400, base:18, harness:'S', dyn:1, dynOk:true, jump:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum S I', hi:[], mid:[], lo:['Batterie I']}},
+  {id:'Armadillo', role:'Bergbau', price:1475300, cargo:800, hi:3, mid:3, lo:2, cpu:102, net:172, hull:1500, armor:1500, spd:-30, turn:10, tank:180, base:12, harness:'L', dyn:1, dynOk:true, yieldPct:25, jump:true, from:'tau Ceti', std:{drive:'Antrieb I', harness:'Kabelbaum L I', hi:['Bergbaulaser I'], mid:['Schmelze an Bord I'], lo:['Batterie I']}},
+  {id:'Märzbach', role:'Luxus', price:9300000, cargo:60, hi:2, mid:3, lo:3, cpu:104, net:166, hull:1600, armor:1600, spd:60, turn:22, tank:120, base:12, harness:'M', dyn:1, jump:true, from:'tau Ceti / Werft', std:{drive:'Antrieb II', harness:'Kabelbaum M I', hi:[], mid:[], lo:['Batterie I']}}
 ];
 /* Frachtraum der Schiffe (m³) für den Handel-Tab */
-const SHIPS = HULLS.map(h => [h.id, h.cargo]);
-/* Module laut Fan-Wiki (Modulvergleich und „Energie an Bord“, 12/2026). Alle Module Größe S, Kabelbäume S/M/L.
+const SHIPS = HULLS.map(h => [h.id, h.cargo + (h.pod || 0)]);
+/* Module laut Fan-Wiki (Modulvergleich und „Energie an Bord“, 12/2026), mit den Spieldaten 0.7.2 abgeglichen. Alle Module Größe S, Kabelbäume S/M/L.
    Format: Name|Slot|CPU|Netz|kW|Betrieb|Wirkung
-   Slot: hi, mid, lo, drive (Antrieb), har (Kabelbaum). Betrieb: D = dauernd, A = aktiv (schaltbar), F = beim Feuern,
+   Slot: hi, mid, lo, drive (Antrieb), jump (Sprung-Slot), har (Kabelbaum). Betrieb: D = dauernd, A = aktiv (schaltbar), F = beim Feuern,
    M = beim Abbauen/Schneiden, S = beim Schmelzen, - = kein Stromverbrauch.
    Wirkung (key=Wert): dps/dt (Schaden je s, Art I=Ionen B=Ballistik A=Antimaterie), rng (m), mine (m³ je Zyklus), cyc (s), lst (Laserstufe),
    shield (Schild), shPct/arPct/huPct (Schild/Panzerung/Rumpf %), resI/resB/resA (Resistenz % Schild+Panzerung), shRes (Schildresistenz % aktiv),
@@ -27,7 +31,7 @@ const SHIPS = HULLS.map(h => [h.id, h.cargo]);
    smelt, dmgPct (alle Waffen), xI/xB/xA (Schaden % der Art, Takt dabei 8 % langsamer), minePct,
    tempo (m/s), acc (m/s²), warp (AU/s), dyn (kW Dynamo bei Vollschub, linear mit dem Schub – im Spiel bestätigt: 50 % Schub = 90 von 180 kW),
    fuel (E/s Treibstoff bei Vollschub), wf0 + wfA (Treibstoff je Warp: Grundwert + je AU), ws0 + wsA (Warp-Socket-Verschleiß % je Warp: Grundwert + je AU);
-   fuel/wf/ws aus dem Spiel (Energie-&-Treibstoff-Fenster, Weasel mit Antrieb I, Armadillo mit Antrieb II); Sprungantrieb I laut Spieldaten,
+   fuel/wf/ws laut Spieldaten 0.7.2 (Warp braucht seitdem nur noch ein Drittel Treibstoff); Sprungantrieb I sitzt seit 0.7 im eigenen Sprung-Slot,
    jw = Verschleiß des Sprung-Sockets je Sprung (%), size/cap/loss (Kabelbaum). Module ohne eingerechnete Wirkung haben fx=0. */
 const MODS_TXT = `AM-Raketenwerfer I|hi|18|20|0|-|dps=95;dt=A;rng=10000
 Ionenkanone I|hi|15|35|60|F|dps=95;dt=I;rng=5000
@@ -90,9 +94,10 @@ Kabelbaum M I|har|4|5|0|-|size=M;cap=260;loss=8
 Kabelbaum M II|har|6|7|0|-|size=M;cap=325;loss=5
 Kabelbaum L I|har|6|8|0|-|size=L;cap=375;loss=8
 Kabelbaum L II|har|9|11|0|-|size=L;cap=470;loss=5
-Antrieb I|drive|5|10|0|-|tempo=110;acc=10;warp=2;dyn=120;fuel=0.02;wf0=1.5;wfA=3;ws0=2;wsA=1.5
-Antrieb II|drive|8|18|0|-|tempo=150;acc=14;warp=3;dyn=180;fuel=0.022;wf0=1.5;wfA=2.5;ws0=1.5;wsA=1
-Sprungantrieb I|drive|45|90|0|-|tempo=120;acc=10;warp=3;dyn=200;fuel=0.03;wf0=2;wfA=3;ws0=1.5;wsA=1.2;jw=20`;
+Antrieb I|drive|5|10|0|-|tempo=110;acc=10;warp=2;dyn=120;fuel=0.02;wf0=0.49;wfA=0.98;ws0=0.5;wsA=0.375
+Antrieb II|drive|8|18|0|-|tempo=150;acc=14;warp=3;dyn=180;fuel=0.022;wf0=0.49;wfA=0.82;ws0=0.375;wsA=0.25
+Sprungantrieb I|jump|5|10|0|-|jw=10
+Warp-Reparaturmodul|hi|40|60|200|A|fx=0`;
 /* Teure Sondermodule, die „Nur kaufbare Stufe-I-Module“ ebenfalls ausschließt (Grundpreis > 150.000 Cr) */
 const PRICEY = new Set(['Langrohr-Ionenkanone', 'Deflektor-Nachlader', 'Sprungantrieb I']);
 const MODS = MODS_TXT.trim().split('\n').map(l => {
@@ -109,9 +114,9 @@ const DT = {I:'Ionen', B:'Ballistik', A:'Antimaterie'};
 const USE = {D:'dauernd', A:'aktiv', F:'beim Feuern', M:'beim Abbauen', S:'beim Schmelzen'};
 const hullOf = id => HULLS.find(h => h.id === id) || HULLS[0];
 const harOf = (h, t = 1) => `Kabelbaum ${h.harness} ${'I'.repeat(t)}`;
-function emptyFit(h) { return {drive:'Antrieb I', harness:harOf(h), hi:Array(h.hi).fill(null), mid:Array(h.mid).fill(null), lo:Array(h.lo).fill(null), off:{}}; }
+function emptyFit(h) { return {drive:'Antrieb I', jump:null, harness:harOf(h), hi:Array(h.hi).fill(null), mid:Array(h.mid).fill(null), lo:Array(h.lo).fill(null), off:{}}; }
 function stdFit(h) {
-  const f = emptyFit(h); f.drive = h.std.drive; f.harness = h.std.harness;
+  const f = emptyFit(h); f.drive = h.std.drive; f.harness = h.std.harness; f.jump = h.std.jump || null;
   for (const [k] of SLOTS) (h.std[k] || []).forEach((n, i) => { f[k][i] = n; });
   return f;
 }
@@ -119,12 +124,15 @@ function stdFit(h) {
 function cleanFit(h, f) {
   const o = emptyFit(h); if (!f || typeof f !== 'object') return stdFit(h);
   o.drive = MOD[f.drive]?.slot === 'drive' ? f.drive : f.drive === null ? null : 'Antrieb I';
+  /* bis 0.6.x war der Sprungantrieb ein Antrieb – alte Fittings: Sprungantrieb in den Sprung-Slot, Antrieb I als Antrieb */
+  const jmp = f.jump ?? (f.drive === 'Sprungantrieb I' ? f.drive : null);
+  o.jump = h.jump && MOD[jmp]?.slot === 'jump' ? jmp : null;
   o.harness = MOD[f.harness]?.slot === 'har' && MOD[f.harness].size === h.harness ? f.harness : harOf(h);
   for (const [k] of SLOTS) o[k] = o[k].map((_, i) => { const n = (f[k] || [])[i]; return MOD[n]?.slot === k ? n : null; });
   o.off = f.off && typeof f.off === 'object' ? {...f.off} : {};
   return o;
 }
-const slotList = f => [...SLOTS.flatMap(([k]) => f[k].map((n, i) => ({k: k + i, m: MOD[n]}))), {k:'drive', m:MOD[f.drive]}, {k:'har', m:MOD[f.harness]}].filter(x => x.m);
+const slotList = f => [...SLOTS.flatMap(([k]) => f[k].map((n, i) => ({k: k + i, m: MOD[n]}))), {k:'drive', m:MOD[f.drive]}, {k:'jump', m:MOD[f.jump]}, {k:'har', m:MOD[f.harness]}].filter(x => x.m);
 /* Verbraucher läuft? D immer, sonst Schalter „Modul läuft“ (Standard: an) */
 const isOn = (f, x) => x.m.use === 'D' || !(f.off || {})[x.k];
 /* Umgebung für die Strombilanz: Sonnenabstand (AU), Schub (0..1) und optional der im Spiel abgelesene Solarwert je Zelle (kW) */
@@ -135,10 +143,11 @@ const solarAt = au => 120 / Math.max(0.05, au || 1) ** SOLAR_EXP;
 const solarPer = env => env.solarKw > 0 ? env.solarKw : solarAt(env.au);
 function fitStats(h, f, au = 1, full = true) {
   const env = envOf(au), thr = Math.min(1, Math.max(0, env.thr ?? 1));
-  const sl = slotList(f), S = {};
+  const sl = slotList(f).filter(x => x.k !== 'jump' || h.jump), S = {};
   for (const x of sl) for (const [k, v] of x.m.ent) S[k] = (S[k] || 0) + v;
   const sum = k => S[k] || 0, has = k => !!S[k];
-  const drive = MOD[f.drive], har = MOD[f.harness];
+  const drive = MOD[f.drive], har = MOD[f.harness], jmp = h.jump ? MOD[f.jump] : null;
+  const wfF = 1 + (h.wfPct || 0) / 100, wsF = 1 + (h.wsPct || 0) / 100;
   const cpu = sum('cpu'), net = sum('net');
   const solar = sum('solar') / 120 * solarPer(env);
   /* Dynamo: Angabe gilt bei Vollschub, mit weniger Schub kommt weniger (Wiki); hier linear zum Schub (Annahme) */
@@ -157,14 +166,15 @@ function fitStats(h, f, au = 1, full = true) {
   const useT = loadT * (1 + loss), useS = loadS * (1 + loss);
   const bat = sum('bat'), netT = dynamo + solar - useT, netS = solar - useS;
   /* Treibstoff und Warp (Spielwerte je Antrieb) */
-  const fuelNow = drive?.fuel != null ? drive.fuel * thr : null, wfA = drive?.wfA ?? null;
-  const warpRange = wfA ? Math.max(0, (h.tank - drive.wf0) / wfA) : null;
+  /* Rumpf-Boni (Matsushima +206 % Treibstoff, Argonaut −50 %) wirken auf Grundwert und Wert je AU */
+  const fuelNow = drive?.fuel != null ? drive.fuel * thr : null, wfA = drive?.wfA != null ? drive.wfA * wfF : null, wf0 = drive?.wf0 != null ? drive.wf0 * wfF : null;
+  const warpRange = wfA ? Math.max(0, (h.tank - wf0) / wfA) : null;
   const runOf = n => n >= -1e-9 ? Infinity : bat * 3600 / -n;
-  const cargo = Math.max(0, h.cargo * (1 + sum('cargoPct') / 100));
+  const cargo = Math.max(0, h.cargo * (1 + sum('cargoPct') / 100)), pod = h.pod || 0;
   const speed = Math.max(0, ((drive?.tempo || 0) + h.spd) * (1 + sum('spdPct') / 100));
   const abOn = sl.some(x => x.m.ab && isOn(f, x)), speedAB = speed * (1 + (has('ab') ? 0.5 : 0));
   const acc = (drive?.acc || 0) * (1 + sum('accPct') / 100), warp = drive?.warp || 0;
-  const shield = sum('shield') * Math.max(0, 1 + sum('shPct') / 100), armor = h.armor * Math.max(0, 1 + sum('arPct') / 100), hull = h.hull * (1 + sum('huPct') / 100);
+  const shield = sum('shield') * Math.max(0, 1 + (sum('shPct') + (h.shPct || 0)) / 100), armor = h.armor * Math.max(0, 1 + sum('arPct') / 100), hull = h.hull * (1 + sum('huPct') / 100);
   const harden = sl.filter(x => x.m.shRes && isOn(f, x)).reduce((s, x) => s + x.m.shRes, 0);
   /* Aushalten (EHP): Schild, Panzerung und Rumpf, je mit Resistenz hochgerechnet (max. 75 %, Annahme).
      Gesamtwert für gemischten Schaden (je ein Drittel Ionen/Ballistik/Antimaterie): HP ÷ durchschnittlich durchgelassener Anteil */
@@ -192,9 +202,9 @@ function fitStats(h, f, au = 1, full = true) {
   if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
-    cargo, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
-    fuelFull: drive?.fuel ?? null, fuelNow, wf0: drive?.wf0 ?? null, wfA, ws0: drive?.ws0 ?? null, wsA: drive?.wsA ?? null, jw: drive?.jw ?? null, warpRange,
-    fillMin: mine > 0 ? cargo / mine : Infinity, issues, ok: !errs};
+    cargo, pod, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
+    fuelFull: drive?.fuel ?? null, fuelNow, wf0, wfA, ws0: drive?.ws0 != null ? drive.ws0 * wsF : null, wsA: drive?.wsA != null ? drive.wsA * wsF : null, jw: jmp?.jw ?? null, jumpOk: !!h.jump, warpRange,
+    fillMin: mine > 0 ? (cargo + pod) / mine : Infinity, issues, ok: !errs};
 }
 
 /* ---- Fitting-Optimierer: lokale Suche (Einzel- und Paartausch) über alle Slots, mehrere Startpunkte ---- */
@@ -250,6 +260,8 @@ function relevant(m, role, P) {
 }
 function optimize(h, role, P = {}, au = 1, maxExact = 60000) {
   const allow = m => !P.t1 || !m.pricey;
+  /* Sprung-Slot wird nicht optimiert: P.jump (das bisher eingebaute Sprungmodul) bleibt drin und zählt bei CPU/Netz mit */
+  const J = h.jump && MOD[P.jump]?.slot === 'jump' ? P.jump : null;
   const C = {drive: MODS.filter(m => m.slot === 'drive' && allow(m)).map(m => m.n), har: MODS.filter(m => m.slot === 'har' && m.size === h.harness && allow(m)).map(m => m.n)};
   for (const [k] of SLOTS) C[k] = [null, ...MODS.filter(m => m.slot === k && m.fx !== 0 && allow(m) && relevant(m, role, P)).map(m => m.n)];
   const pos = [...SLOTS.flatMap(([k]) => Array.from({length: h[k]}, (_, i) => [k, i])), ['drive'], ['har']];
@@ -273,7 +285,7 @@ function optimize(h, role, P = {}, au = 1, maxExact = 60000) {
   };
   const copy = f => ({...f, hi:[...f.hi], mid:[...f.mid], lo:[...f.lo], off:{}});
   const canon = f => { for (const [k] of SLOTS) f[k].sort((a, b) => (a === null) - (b === null) || String(a).localeCompare(String(b))); return f; };
-  const fix = f => { if (!C.drive.includes(f.drive)) f.drive = C.drive[0]; if (!C.har.includes(f.harness)) f.harness = C.har[0]; for (const [k] of SLOTS) f[k] = f[k].map(n => C[k].includes(n) ? n : null); return f; };
+  const fix = f => { f.jump = J; if (!C.drive.includes(f.drive)) f.drive = C.drive[0]; if (!C.har.includes(f.harness)) f.harness = C.har[0]; for (const [k] of SLOTS) f[k] = f[k].map(n => C[k].includes(n) ? n : null); return f; };
   let evals = 0;
   /* Kleiner Suchraum: alle Kombinationen vollständig prüfen (exakt), mit CPU/Netz-Abbruch */
   const multi = (c, n, from = 0) => n === 0 ? [[]] : c.slice(from).flatMap((x, i) => multi(c, n - 1, from + i).map(r => [x, ...r]));
@@ -284,11 +296,11 @@ function optimize(h, role, P = {}, au = 1, maxExact = 60000) {
     const G = Object.fromEntries(SLOTS.map(([k]) => [k, multi(C[k], h[k]).map(l => ({l, c: cu(l), n: ne(l)}))]));
     let bestF = null, bestS = -Infinity;
     for (const d of C.drive) for (const hr of C.har) {
-      const c0 = MOD[d].cpu + MOD[hr].cpu, n0 = MOD[d].net + MOD[hr].net;
+      const c0 = MOD[d].cpu + MOD[hr].cpu + (J ? MOD[J].cpu : 0), n0 = MOD[d].net + MOD[hr].net + (J ? MOD[J].net : 0);
       for (const a of G.hi) { if (c0 + a.c > h.cpu || n0 + a.n > h.net) continue;
         for (const b of G.mid) { if (c0 + a.c + b.c > h.cpu || n0 + a.n + b.n > h.net) continue;
           for (const c of G.lo) { if (c0 + a.c + b.c + c.c > h.cpu || n0 + a.n + b.n + c.n > h.net) continue;
-            const f = {drive:d, harness:hr, hi:a.l, mid:b.l, lo:c.l, off:{}}, sc = ev(f).score; evals++;
+            const f = {drive:d, jump:J, harness:hr, hi:a.l, mid:b.l, lo:c.l, off:{}}, sc = ev(f).score; evals++;
             if (sc > bestS) { bestS = sc; bestF = copy(f); } } } }
     }
     if (bestF) { canon(bestF); const r = fitScore(h, roleOff(h, bestF, role, P), role, P, au); return {fit: bestF, ok: r.ok, score: r.score, stats: r.s, evals, exact: true}; }

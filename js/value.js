@@ -101,7 +101,7 @@ function valResults() {
   h += `<div class="sub"><b>Bestand im Markt jetzt:</b> Spalte „Bestand“ im Markt ablesen und eintragen. Leer = Normalbestand (Markt erholt). Hat vorher jemand verkauft, ist der Bestand höher und der Preis schon gefallen. Beispiel: Läufe bei Bestand 40 statt 30 bringen für 19 Stück 19.121 Cr statt 21.325 Cr (im Spiel gemessen: 19.113 Cr).</div>`;
   h += `<details class="fold"${ui.open?.valwhy ? ' open' : ''} data-fold="valwhy"><summary><h2>Warum ist der Ø-Preis so niedrig?</h2></summary><div class="card sub" style="margin-top:0">
   Der Preis hängt nur davon ab, wie voll das Lager der Station ist: Preis = Normalpreis × √((Normalbestand + 3) ÷ (Bestand + 3)). Kleine Lager fallen schnell. Läufe haben einen Normalbestand von nur 30 Stück: Nach 10 verkauften fällt der Preis von 1.258 auf 1.102 Cr, nach 30 auf 910 Cr. Im Spiel gemessen: 170 Läufe auf einmal bringen 123.197 Cr, also Ø 725 Cr je Stück. Das passt auf 1 Cr genau zur Formel. Darum lohnt es sich, in Portionen zu verkaufen und zwischendurch zu warten.
-  Einzeln klicken bringt nichts: 10 Einzelverkäufe ergeben dasselbe wie 10 Stück auf einmal. Normalbestand je Ware: gemessen oder ${fmt(state.settings.nstockDef > 0 ? state.settings.nstockDef : NSTOCK_DEF)} Stück (einstellbar unter „Markt &amp; Preise“).</div></details>`;
+  Einzeln klicken bringt nichts: 10 Einzelverkäufe ergeben dasselbe wie 10 Stück auf einmal. Normalbestand je Ware: aus den Spieldaten (mit der Markttiefe nach Piloten) oder selbst eingetragen (unter „Markt &amp; Preise“).</div></details>`;
   return h;
 }
 document.addEventListener('change', e => {

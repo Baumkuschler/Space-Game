@@ -39,9 +39,10 @@ function bar(l, v, max, unit = '', note = '') {
 }
 const runTxt = (n, t, br) => n >= 0 ? `<span class="g">+${fmt(n)} kW</span>` : `<span class="r">${fmt(n)} kW</span>${br ? '<br>' : ' '}<span class="rank">Batterie ${t === Infinity ? '–' : fmtT(t)}</span>`;
 function slotSel(h, f, k, i) {
-  const cur = k === 'drive' ? f.drive : k === 'har' ? f.harness : f[k][i], key = k === 'drive' || k === 'har' ? k : k + i;
+  const core = k === 'drive' || k === 'har' || k === 'jump';
+  const cur = k === 'drive' ? f.drive : k === 'har' ? f.harness : k === 'jump' ? f.jump : f[k][i], key = core ? k : k + i;
   const list = MODS.filter(m => m.slot === k && (k !== 'har' || m.size === h.harness)), m = MOD[cur];
-  const o = (k === 'drive' ? '<option value="">– kein Antrieb –</option>' : k === 'har' ? '' : '<option value="">– leer –</option>') + list.map(x => `<option value="${esc(x.n)}"${x.n === cur ? ' selected' : ''}>${esc(x.n)} · ${x.cpu} CPU · ${x.net} Netz${x.kw ? ' · ' + x.kw + ' kW' : ''}</option>`).join('');
+  const o = (k === 'drive' ? '<option value="">– kein Antrieb –</option>' : k === 'jump' ? '<option value="">– kein Sprungantrieb –</option>' : k === 'har' ? '' : '<option value="">– leer –</option>') + list.map(x => `<option value="${esc(x.n)}"${x.n === cur ? ' selected' : ''}>${esc(x.n)} · ${x.cpu} CPU · ${x.net} Netz${x.kw ? ' · ' + x.kw + ' kW' : ''}</option>`).join('');
   const run = m && m.kw > 0 && m.use !== 'D' ? `<label class="chk"><input type="checkbox" data-shrun="${key}"${isOn(f, {k:key, m}) ? ' checked' : ''}>läuft</label>` : '';
   return `<div class="slot"><select data-shslot="${k}|${i}">${o}</select>${run}<div class="rank">${m ? esc(modTxt(m)) + (m.kw ? ' · Strom ' + kw(m) : '') : ''}</div></div>`;
 }
@@ -90,7 +91,8 @@ function repairTxt(wear, st) {
   if (!sys.length) return '';
   const lo = sys[0], hi = sys[sys.length - 1];
   let t = `<div class="sub">🔧 Reparatur je Warp (−${fmt(wear)} %): <b>${money(wear * lo.c)}</b> in ${esc(lo.n)} (${lo.c} Cr je %) bis ${money(wear * hi.c)} in ${esc(hi.n)}. Werft-Preise je %: ${sys.map(x => `${esc(x.n)} ${x.c} Cr`).join(' · ')} (Spieldaten).</div>`;
-  if (st.jw) { const r = SYSINFO.tau.jumpRep; t += `<div class="sub">🌌 Sprung: −${fmt(st.jw)} % Sprung-Socket je Sprung, Reparatur je Sprung ${Object.entries(r).map(([g, k]) => `${fmt(k * st.jw)} ${esc(g)}`).join(' + ')} (${fmt(r.Schaltkreise)} bzw. ${fmt(r.Aluminium)} je %, Spieldaten). Ein Sprung braucht einen gefüllten Sprungtank.</div>`; }
+  if (st.jw) { const r = (SYSINFO[ui.hst] || SYSINFO.tau).jumpRep; t += `<div class="sub">🌌 Sprung: −${fmt(st.jw)} % Sprung-Socket je Sprung, Reparatur je Sprung ${Object.entries(r).map(([g, k]) => `${fmt(k * st.jw)} ${esc(g)}`).join(' + ')} (${fmt(r.Schaltkreise)} bzw. ${fmt(r.Aluminium)} je %, Spieldaten 0.7). Ein Sprung braucht einen gefüllten Sprungtank.</div>`; }
+  else if (st.jumpOk) t += `<div class="sub">🌌 Dieses Schiff hat einen Sprung-Slot: Sprungantrieb I (5 CPU, 10 Netz) dort einbauen, dann zählt er hier mit.</div>`;
   return t;
 }
 /* Abbaugebiete aller Systeme mit Sonnenabstand (Spieldaten) für die Strombilanz */
@@ -101,8 +103,8 @@ function renderShip() {
   const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
   const maxCargo = h.cargo * (1 + 0.5 * h.lo);
   let o = `<div class="card"><div class="row" style="gap:6px">${HULLS.map(x => `<button class="chip${x.id === h.id ? ' on' : ''}" data-act="shShip" data-id="${esc(x.id)}">${esc(x.id)}<span class="rank"> ${esc(x.role)}</span></button>`).join('')}</div>
-  <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³'], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
-  <div class="sub">Werte laut Fan-Wiki und Spieldaten (0.6.1-alpha). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (Spieldaten, eingerechnet).` : ''}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
+  <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³' + (h.pod ? ` <span class="rank">+ Frachtkiste ${fmt(h.pod)}</span>` : '')], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
+  <div class="sub">Werte laut Spieldaten ${esc(GAME_VER)} (Staffel 2). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (eingerechnet).` : ''}${h.shPct ? ` Deflektor-Bonus des Rumpfs +${fmt(h.shPct)} % (eingerechnet).` : ''}${h.wfPct ? ` Warp-Treibstoff ${h.wfPct > 0 ? '+' : ''}${fmt(h.wfPct)} %${h.wsPct ? `, Warp-Verschleiß ${fmt(h.wsPct)} %` : ''} durch den Rumpf (eingerechnet).` : ''}${h.pod ? ` Frachtkiste: ${fmt(h.pod)} m³ zusätzlicher Laderaum, angehängt, hält 48 Stunden (Rezept im Herstellen-Tab).` : ''}${h.fixed ? ` Fest eingebaut: ${esc(h.fixed)} (Fähigkeit, belegt keinen Slot).` : ''}${h.jump ? ' Mit Sprung-Slot.' : ' Kein Sprung-Slot.'}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
   /* Optimierer */
   o += `<div class="card"><b>🤖 Bestes Fitting berechnen</b><div class="sub">Rolle wählen: das Fitting wird sofort berechnet. Präferenzen passen es live an.</div>
   <div class="row" style="gap:6px">${ROLES.map(([k, l, d]) => `<button class="chip${s.role === k ? ' on' : ''}" data-act="shRole" data-id="${k}" title="${esc(d)}">${l}</button>`).join('')}</div>
@@ -112,7 +114,7 @@ function renderShip() {
   /* Fitting */
   o += `<div class="fitgrid"><div><h2>Fitting ${s.auto && s.role ? `<span class="rank">· optimiert: ${esc(ROLES.find(r => r[0] === s.role)[1])}</span>` : '<span class="rank">· manuell</span>'}</h2>`
     + SLOTS.map(([k, l]) => h[k] ? `<div class="card"><b>${l}-Slots</b> <span class="rank">${h[k]}× S</span>${f[k].map((_, i) => slotSel(h, f, k, i)).join('')}</div>` : '').join('')
-    + `<div class="card"><b>Kern</b> <span class="rank">Antrieb S · Kabelbaum ${h.harness}</span>${slotSel(h, f, 'drive', 0)}${slotSel(h, f, 'har', 0)}</div></div>`;
+    + `<div class="card"><b>Kern</b> <span class="rank">Antrieb S · Kabelbaum ${h.harness}${h.jump ? ' · Sprung' : ''}</span>${slotSel(h, f, 'drive', 0)}${h.jump ? slotSel(h, f, 'jump', 0) : ''}${slotSel(h, f, 'har', 0)}</div></div>`;
   /* Live-Bilanz */
   o += `<div><h2>Live-Bilanz ${st.ok ? '<span class="g">✔ gültig</span>' : '<span class="r">✖ ungültig</span>'}</h2><div class="card">
   ${bar('CPU', st.cpu, h.cpu)}${bar('Netz', st.net, h.net)}${bar('Kabelbaum', st.harLoad, st.harCap, ' kW', ` <span class="rank">(inkl. ${fmt(st.loss * 100)} % Verlust)</span>`)}${bar('Fracht', st.cargo, maxCargo, ' m³', ' <span class="rank">(vom Maximum)</span>')}
@@ -141,9 +143,9 @@ function renderShip() {
   o += `<details class="card"><summary><b>🧾 Pre-Flight-Checkliste</b></summary>${PREFLIGHT.map(([i, t, d]) => `<div style="padding:4px 0"><label class="chk"><input type="checkbox">${i} <b>${t}</b></label><div class="rank">${d}</div></div>`).join('')}</details>`;
   /* Modul-Datenbank */
   const q = ui.sh.q.toLowerCase(), ml = MODS.filter(m => (!ui.sh.slot || m.slot === ui.sh.slot) && (!q || (m.n + ' ' + modTxt(m)).toLowerCase().includes(q)));
-  o += `<details class="card"${ui.sh.q || ui.sh.slot || ui.sh.db ? ' open' : ''}><summary><b>📚 Modul-Datenbank</b> <span class="rank">${MODS.length} Module, durchsuchbar</span></summary><div class="row"><input data-shq type="search" placeholder="Modul suchen…" value="${esc(ui.sh.q)}" style="flex:1;min-width:180px"><select data-shset="slot"><option value="">Alle Slots</option>${[...SLOTS, ['drive', 'Antrieb'], ['har', 'Kabelbaum']].map(([k, l]) => `<option value="${k}"${ui.sh.slot === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+  o += `<details class="card"${ui.sh.q || ui.sh.slot || ui.sh.db ? ' open' : ''}><summary><b>📚 Modul-Datenbank</b> <span class="rank">${MODS.length} Module, durchsuchbar</span></summary><div class="row"><input data-shq type="search" placeholder="Modul suchen…" value="${esc(ui.sh.q)}" style="flex:1;min-width:180px"><select data-shset="slot"><option value="">Alle Slots</option>${[...SLOTS, ['drive', 'Antrieb'], ['jump', 'Sprung'], ['har', 'Kabelbaum']].map(([k, l]) => `<option value="${k}"${ui.sh.slot === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
   <div class="tw" id="sh-db"><table><thead><tr><th>Modul</th><th>Slot</th><th>CPU</th><th>Netz</th><th>Strom</th><th>Wirkung</th><th>Grundpreis</th></tr></thead><tbody>${ml.map(m => `<tr><td><b>${esc(m.n)}</b>${m.tier === 2 ? ' <span class="rank">II</span>' : ''}</td><td>${esc(({hi:'High', mid:'Mid', lo:'Low', drive:'Antrieb', har:'Kabelbaum ' + m.size})[m.slot])}</td><td>${m.cpu}</td><td>${m.net}</td><td>${kw(m)}</td><td style="white-space:normal;min-width:260px">${esc(modTxt(m))}</td><td>${REF[m.n] ? money(REF[m.n]) : '–'}</td></tr>`).join('')}</tbody></table></div>
-  <div class="sub">Quelle: Fan-Wiki Modulvergleich (0.6.1-alpha). Gleiche Boni werden voll addiert (wie im Bordbuch; im Spiel bestätigt für 3× Frachtraumerweiterung II: GX3 3.000 → 7.500 m³); laut Wiki wirken mehrere gleiche Boni im Spiel schwächer, die Werte sind dann Obergrenzen. Resistenzen max. 75 % (Annahme).</div></details>`;
+  <div class="sub">Quelle: Spieldaten ${esc(GAME_VER)} (vorher Fan-Wiki-Modulvergleich). Gleiche Boni werden voll addiert (wie im Bordbuch; im Spiel bestätigt für 3× Frachtraumerweiterung II: GX3 3.000 → 7.500 m³); laut Wiki wirken mehrere gleiche Boni im Spiel schwächer, die Werte sind dann Obergrenzen. Resistenzen max. 75 % (Annahme).</div></details>`;
   return o;
 }
 /* Warum kein gültiges Fitting? Präferenzen einzeln weglassen und sagen, welche blockiert */
@@ -164,7 +166,7 @@ function shFail(h, s, env) {
 function shOptimize() {
   const {h, s, env} = curFit();
   if (!s.role) { ui.sh.msg = 'Bitte zuerst eine Rolle wählen.'; return; }
-  const t0 = Date.now(), r = optimize(h, s.role, s.prefs, env);
+  const t0 = Date.now(), r = optimize(h, s.role, {...s.prefs, jump: curFit().f.jump}, env);
   if (!r.ok) { ui.sh.msg = shFail(h, s, env); return; }
   state.fits[h.id] = r.fit; s.auto = true;
   const st = r.stats, key = s.role === 'fracht' ? fmt(st.cargo) + ' m³ Fracht' : s.role === 'bergbau' ? fmt(st.mine) + ' m³/Min Abbau' : s.role === 'kampf' ? fmt(st.dps) + ' DPS, ' + fmt(Math.round(st.ehp)) + ' EHP' : 'ausgewogen, autark';
@@ -177,7 +179,7 @@ function shipClick(a, t) {
   else if (a === 'shPref') { s.prefs[t.dataset.id] = !s.prefs[t.dataset.id]; if (s.auto && s.role) shOptimize(); }
   else if (a === 'shOpt') shOptimize();
   else if (a === 'shStd') { state.fits[h.id] = stdFit(h); s.auto = false; ui.sh.msg = ''; }
-  else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
+  else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, jump:f.jump, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shList') ui.sh.list = !ui.sh.list;
   else if (a === 'shMake') { ui.target = t.dataset.id; ui.tab = 'make'; try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {} }
   save(); render();
@@ -188,8 +190,8 @@ function shipChange(t) {
   const d = t.dataset, {h, f, s} = curFit();
   if (d.shslot) {
     const [k, i] = d.shslot.split('|'), v = t.value || null;
-    if (k === 'drive') f.drive = v; else if (k === 'har') f.harness = v || harOf(h); else f[k][+i] = v;
-    delete f.off[k === 'drive' || k === 'har' ? k : k + i]; s.auto = false; ui.sh.msg = '';
+    if (k === 'drive') f.drive = v; else if (k === 'jump') f.jump = v; else if (k === 'har') f.harness = v || harOf(h); else f[k][+i] = v;
+    delete f.off[k === 'drive' || k === 'har' || k === 'jump' ? k : k + i]; s.auto = false; ui.sh.msg = '';
   } else if (d.shrun) { if (t.checked) delete f.off[d.shrun]; else f.off[d.shrun] = true; s.auto = false; }
   else if (d.shset === 'belt') { const v = parseFloat(t.value); if (v > 0) { s.au = v; s.solarKw = null; if (s.auto && s.role) shOptimize(); } }
   else if (d.shset === 'au') { const v = parseNum(t.value); if (v > 0) s.au = v; if (s.auto && s.role) shOptimize(); }
