@@ -14,7 +14,7 @@ test('every good with a wiki base price has a wiki minimum below it (except fixe
 });
 
 test('without entries the sell price is 85 % and the buy price 115 % of the base price', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   assert.equal(app.sellPct().src, 'Annahme');
   close(app.price('Eisen', 'tau', 'sell'), app.REF.Eisen * 0.85);
   close(app.price('Eisen', 'tau', 'buy'), app.REF.Eisen * 1.15);
@@ -23,7 +23,7 @@ test('without entries the sell price is 85 % and the buy price 115 % of the base
 });
 
 test('sell share is learned from entered sell prices (median) and can be overridden', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   const now = Date.now();
   app.state.prices['Eisen|tau'] = {sell: app.REF.Eisen * 0.7, ts: now};
   app.state.prices['Nickel|tau'] = {sell: app.REF.Nickel * 0.8, ts: now};
@@ -37,7 +37,7 @@ test('sell share is learned from entered sell prices (median) and can be overrid
 });
 
 test('sellRev follows the in-game stock curve: price × √(a ÷ (a + k)) down to the wiki minimum', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   // Läufe, Station Mistral: Normalbestand 30, Startpreis 1.258 Cr, im Spiel gemessen
   const g = 'Läufe', p0 = 1258;
   assert.equal(app.nstock(g), 30);
@@ -57,7 +57,7 @@ test('sellRev follows the in-game stock curve: price × √(a ÷ (a + k)) down t
 });
 
 test('other in-game sell previews are reproduced; market cap from the wiki minimum is within 15 %', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   close(app.sellRev('Kabelbaum S I', 935, 25).rev, 15652, 0.003);
   close(app.sellRev('Spulen', 722, 222).rev, 92226, 0.003);
   close(app.sellRev('Schaltkreise', 675, 200).rev, 675 * 200 * 0.6, 0.15);   // plausibility only
@@ -69,7 +69,7 @@ test('other in-game sell previews are reproduced; market cap from the wiki minim
 });
 
 test('sellBatch: portion size for an accepted loss on the last unit', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   const g = 'Läufe', p0 = 1258;   // a = 33
   const b10 = app.sellBatch(g, p0, 0.1);
   assert.equal(b10.n, 8);          // 33 × (1/0,81 − 1) = 7,7 → Stück 0 … 7
@@ -81,15 +81,15 @@ test('sellBatch: portion size for an accepted loss on the last unit', () => {
 });
 
 test('calibStock inverts the average price shown in the game; own entry wins', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   const g = 'Nickel', p0 = 330;
   app.state.nstock = {[g]: 77};
   assert.equal(app.nstock(g), 77);
   const avg = app.sellRev(g, p0, 100).avg;
   close(app.calibStock(g, p0, 100, avg), 77, 1e-4);
   assert.equal(app.calibStock(g, p0, 100, p0), Infinity);
-  app.state = app.defaults();
-  assert.equal(app.nstock('Nickel'), 1200);     // Spieldaten 0.7.2: Kernware 100 × Tiefe 12 (Staffel 1 gemessen 600)
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
+  assert.equal(app.nstock('Nickel'), 1200);     // Spieldaten 0.7.2: Kernware 100 × Tiefe 12 (Markttiefe hier 1)
   assert.equal(app.nstock('Protein'), 30);      // nicht gemessen: Spieldaten (CAT_STOCK)
   assert.equal(app.nstock('Gibtsnicht'), 40);   // ohne Daten: Standard
   app.state.settings.nstockDef = 100;
@@ -100,7 +100,7 @@ test('calibStock inverts the average price shown in the game; own entry wins', (
 });
 
 test('planInv sells with quantity discount and respects market depth', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   app.ui.inv = {pb: 'sell', wh: {Fabrik: false, Raffinerie: false, 'Schmelze an Bord': false, Labor: false}};
   const D = app.depth('Eisen');
   app.state.inv = {Eisen: Math.round(D * 1.5)};
@@ -111,7 +111,7 @@ test('planInv sells with quantity discount and respects market depth', () => {
 });
 
 test('planInv with recipes stays consistent with discounted selling', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   app.ui.inv = {pb: 'sell', wh: WH};
   app.state.inv = {Silikatgestein: 6000, 'Eisen-Nickel-Erz': 4000, 'Kohlenstoff-Erz': 2000};
   const p = app.planInv();
@@ -122,7 +122,7 @@ test('planInv with recipes stays consistent with discounted selling', () => {
 });
 
 test('trade route: best quantity and largest profitable quantity follow the market formula on both sides', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   const now = Date.now();
   app.state.prices['Eisen|tau'] = {buy: 100, ts: now};
   app.state.prices['Eisen|pro'] = {sell: 180, ts: now};

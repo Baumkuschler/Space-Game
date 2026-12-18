@@ -38,7 +38,7 @@ test('simplex solution is feasible on a recipe-style LP', () => {
 });
 
 test('planInv never uses more stock than the inventory holds', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
   app.state.inv = {Silikatgestein: 600, 'Eisen-Nickel-Erz': 400, 'Kohlenstoff-Erz': 200};
   const p = app.planInv();
@@ -51,7 +51,7 @@ test('planInv never uses more stock than the inventory holds', () => {
 });
 
 test('planInv: total is the gross sales minus fees', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'base', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
   app.state.inv = {Silikatgestein: 600, 'Eisen-Nickel-Erz': 400, 'Kohlenstoff-Erz': 200};
   const p = app.planInv();
@@ -61,7 +61,7 @@ test('planInv: total is the gross sales minus fees', () => {
 });
 
 test('planInv: infinite time value or depth 0 = sell everything; stages go from simple processing to end products', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}};
   app.state.inv = {Eisen: 3000, Nickel: 800, Silizium: 1200, Aluminium: 300, Kohlenstoff: 400};
   const none = app.planInv(Infinity), max = app.planInv(0);
@@ -87,7 +87,7 @@ test('planInv: infinite time value or depth 0 = sell everything; stages go from 
 });
 
 test('simPlan: factory and refinery run in parallel with 3 slots each, precursors first', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   const R = (where, secs, ing, out) => ({where, secs, ing, outs: [{good: out, qty: 1}]});
   const a = R('Fabrik', 10, [{good: 'Eisen', qty: 1}], 'Träger'), b = R('Raffinerie', 10, [{good: 'Nickel', qty: 1}], 'Kohlenstoff');
   /* 6 Durchgänge je Anlage, 3 Plätze: 2 Runden à 10 s, beide Anlagen gleichzeitig */
@@ -106,7 +106,7 @@ test('simPlan: factory and refinery run in parallel with 3 slots each, precursor
 });
 
 test('trimPlan drops steps that add almost nothing and reports what each step brings', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
   app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
   const os = app.invOptions(), one = os[1];
@@ -120,7 +120,7 @@ test('trimPlan drops steps that add almost nothing and reports what each step br
 });
 
 test('visitPlan: every pass started once, precursors before users, at least the time away between visits', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
   app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
   const os = app.invOptions(), P = os[os.length - 1], steps = app.planFlow(P);
@@ -135,7 +135,7 @@ test('visitPlan: every pass started once, precursors before users, at least the 
 });
 
 test('topProducts: each product alone, sorted by Cr per hour, at most 10, all profitable', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
   app.state.inv = {Eisen: 2500, Nickel: 300, Aluminium: 23, Silizium: 40, Kohlenstoff: 1500};
   const top = app.topProducts();
@@ -146,7 +146,7 @@ test('topProducts: each product alone, sorted by Cr per hour, at most 10, all pr
 });
 
 test('goal minimum Cr/h: fewer, faster steps, still sells everything, profit never above the maximum', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Erwartungen bei flachen Märkten (Tiefe 1)
   app.ui.inv = {pb: 'sell', wh: {Fabrik: true, Raffinerie: true, 'Schmelze an Bord': true, Labor: true}, min: 1};
   app.state.inv = {Eisen: 2000, Nickel: 400, Aluminium: 700, Silizium: 50, Kohlenstoff: 1500};
   const max = app.invOptions(); const a = max[1];

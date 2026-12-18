@@ -30,11 +30,28 @@ test('game data: trade finds the Eisen route into epsilon Eridani', () => {
 });
 
 test('game data: catalog stocks fill unmeasured goods, max stock only with catalog normal stock', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;
   assert.equal(app.nstock('Läufe'), 30); assert.equal(app.hstock('Läufe'), 200);
   assert.equal(app.hstock('Spulen'), 300);         // Normalbestand 40 gemessen = Katalog
-  assert.equal(app.nstock('Eisen'), 3600); assert.equal(app.hstock('Eisen'), 24000); // Kernware: Katalog 300/2.000 × Tiefe 12 (Staffel 2)
   assert.equal(app.depth('Spulen'), 260);
+  delete app.state.settings.depthF;
+  // Kernware: Katalog 300/2.000 × Tiefe 12 (Staffel 2) × gemessene Markttiefe 67,7 (Eisen im Spiel 245.426)
+  assert.ok(Math.abs(app.nstock('Eisen') - 3600 * 67.7) < 1e-6); assert.ok(Math.abs(app.hstock('Eisen') - 24000 * 67.7) < 1e-6);
+  assert.ok(Math.abs(app.nstock('Eisen') / 245426 - 1) < 0.01);
+  assert.ok(Math.abs(app.nstock('Eisen-Nickel-Erz') / 809562 - 1) < 0.01);   // im Spiel 809.562
+});
+
+test('in-game check 18.12. (tau Ceti): Meteoriteneisen bei Bestand 0 = Höchstpreis × Aufschlag 35,2 %', () => {
+  app.state = app.defaults();
+  // Spiel: Bestand 0, Kaufen 15.068, Verkaufen 11.136; Grundpreis 3.500, Ursprung 1 Sprung entfernt, Zielbestand 20
+  const k = 3500 * app.mk('Meteoriteneisen', 'tau') * Math.sqrt((app.nstock('Meteoriteneisen') + 3) / 3);
+  assert.ok(Math.abs(k * 0.85 - 11136) < 1.5 && Math.abs(k * 1.15 - 15068) < 1.5, String(k));
+  // Eisen bei Bestand 245.426: Kaufen 213, Verkaufen 156 (≈ Grundpreis 185 × 1,15 / 0,85)
+  const f = Math.sqrt((app.nstock('Eisen') + 3) / (245426 + 3));
+  assert.ok(Math.abs(185 * 1.15 * f - 213) < 1.5 && Math.abs(185 * 0.85 * f - 156) < 1.5);
+  // Orderbuch „kauft … bis zu N Stück“ = Höchstbestand − Bestand: EN 809.648 → 4.064.752, Eisen 245.375 → 1.379.425 (exakt bei 67,7)
+  assert.equal(Math.round(app.hstock('Eisen-Nickel-Erz') - 809648), 4064752);
+  assert.equal(Math.round(app.hstock('Eisen') - 245375), 1379425);
 });
 
 test('game data 0.7.2: recipes for Sprungantrieb I and Märzbach', () => {
@@ -51,7 +68,7 @@ test('game data 0.7.2: nine systems, market depth grows with pilots for mass goo
   app.state = app.defaults();
   assert.equal(app.STATIONS.length, 9); assert.ok(app.state.stations.some(s => s.id === 'sir'));
   assert.equal(app.GAME_VER, '0.7.2-alpha');
-  assert.equal(app.depthF(), 1);
+  assert.equal(app.depthF(), 67.7);   // gemessen 18.12.
   app.state.settings.pilots = 50;
   const f = (50 / 5) ** 0.9;
   assert.ok(Math.abs(app.depthF() - f) < 1e-9);
