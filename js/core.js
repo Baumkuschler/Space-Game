@@ -88,11 +88,15 @@ const NSTOCK = {};
 /* Markttiefe nach Pilotenzahl (Spieldaten, gilt seit 10.12.2026): Ziel- und Höchstlager der Massenware (DEPTH_SCALE) ×
    clamp((Piloten der letzten 24 h, mindestens 5) ÷ 5)^0,9, 1 … 67,7). Die Pilotenzahl zeigt das Spiel nicht; einstellbar unter
    „Markt & Preise“ → Marktmodell, direkt als Faktor (aus einem abgelesenen Bestand) oder als Pilotenzahl. */
+/* Im Spiel abgelesen (Alex, 18.12.2026, Markt tau Ceti, Preise ≈ Grundpreis, also Lager ≈ Normalbestand): Eisen 245.426 (Katalog 3.600 → ×68),
+   Eisen-Nickel-Erz 809.562 (12.000 → ×67), Geschosse 69.177 (1.000 → ×69) → Höchstfaktor 67,7 der Spieldaten erreicht (viele Piloten).
+   Ohne eigene Einstellung gilt dieser gemessene Faktor. */
+const DEPTH_DEF = 67.7;
 const pilotF = p => Math.min(MARKET.depthMax, Math.max(MARKET.depthMin, (Math.max(MARKET.depthRef, p) / MARKET.depthRef) ** MARKET.depthExp));
 function depthF() {
   const st = state.settings || {};
   if (num(st.depthF) && st.depthF > 0) return Math.min(MARKET.depthMax, Math.max(MARKET.depthMin, st.depthF));
-  return pilotF(num(st.pilots) && st.pilots > 0 ? st.pilots : MARKET.depthRef);
+  return num(st.pilots) && st.pilots > 0 ? pilotF(st.pilots) : Math.min(MARKET.depthMax, DEPTH_DEF);
 }
 const scaleOf = g => DEPTH_SCALE.has(g) ? depthF() : 1;
 let sellMemo = null;

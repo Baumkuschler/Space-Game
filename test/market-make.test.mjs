@@ -56,8 +56,9 @@ test('Altes getrenntes Inventar (Verkaufswert) wird zum gemeinsamen Bestand', ()
 test('Normalbestände aus den Spieldaten: Preis bei diesem Bestand = 85 % vom Grundpreis', () => {
   const app = load();
   // Staffel 1 in Levante gemessen: Eisen 1.800, Silikatgestein 16.000; Staffel 2 laut Spieldaten (Kernware × 12 bzw. Katalog)
-  assert.equal(app.nstock('Eisen'), 3600);
-  assert.equal(app.nstock('Silikatgestein'), app.CAT_STOCK.Silikatgestein[0]);
+  assert.ok(Math.abs(app.nstock('Eisen') - 3600 * 67.7) < 1e-6);
+  assert.ok(Math.abs(app.nstock('Silikatgestein') - app.CAT_STOCK.Silikatgestein[0] * 67.7) < 1e-6);
+  app.state.settings.depthF = 1;   // Staffel-1-Messung bei Tiefe 1
   // Läufe standen in Levante bei 55 Stück (Normalbestand 30): 948 Cr im Spiel
   const p = app.sellEst('Läufe') * Math.sqrt((app.nstock('Läufe') + 3) / (55 + 3));
   assert.ok(Math.abs(p - 948) < 1.5, String(p));

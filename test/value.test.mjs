@@ -6,7 +6,7 @@ const app = load();
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
 
 test('inventory value: estimated sell price with quantity drop, same at stations without markup', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const V = app.valueInv({Eisen: 100, Nickel: 50});
   assert.equal(V.items.length, 2);
   const want = app.sellRev('Eisen', app.sellEst('Eisen'), 100).rev + app.sellRev('Nickel', app.sellEst('Nickel'), 50).rev;
@@ -19,7 +19,7 @@ test('inventory value: estimated sell price with quantity drop, same at stations
 });
 
 test('inventory value: own sell price wins, best station and per-item mix', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const now = Date.now(), [a, b] = app.state.stations.map(s => s.id);
   app.state.prices['Eisen|' + a] = {sell: app.REF.Eisen * 2, ts: now};
   app.state.prices['Nickel|' + b] = {sell: app.REF.Nickel * 2, ts: now};
@@ -35,13 +35,13 @@ test('inventory value: own sell price wins, best station and per-item mix', () =
 });
 
 test('inventory value ignores unknown goods and zero quantities', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const V = app.valueInv({Gibtsnicht: 5, Eisen: 0});
   assert.equal(V.items.length, 0); assert.equal(V.best, null);
 });
 
 test('large amounts are split across stations because each market has its own stock', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const V = app.valueInv({Silizium: 600});
   const x = V.items[0];
   assert.ok(Object.keys(x.split.at).length > 1);
@@ -50,7 +50,7 @@ test('large amounts are split across stations because each market has its own st
 });
 
 test('batch plan: portions with recovery earn more than selling all at once', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const P = app.batchPlan('Läufe', 1258, 286, 0.1);
   assert.equal(P.n, 8); assert.equal(P.runs, 36);
   assert.ok(P.last >= 1258 * 0.9 - 1e-9);
@@ -63,7 +63,7 @@ test('batch plan: portions with recovery earn more than selling all at once', ()
 });
 
 test('sell everything in one system: immediate part stops at the loss limit, rest in portions', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   app.state.prices['Läufe|tau'] = {sell: 1258, ts: Date.now()};
   const V = app.valueInv({'Läufe': 170});
   const a = app.valAt(V, 'tau', 0.1), r = a.rows[0];
@@ -76,7 +76,7 @@ test('sell everything in one system: immediate part stops at the loss limit, res
 });
 
 test('selling from a market that is not recovered: Alex in-game check (Läufe, stock 40 instead of 30)', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   /* im Spiel 09.12.2026: 19 Läufe = 19.113 Cr (Ø 1.005), Normalpreis 1.258, Normalbestand 30, Bestand vorher 40 */
   const r = app.sellFrom('Läufe', 1258, 19, 40);
   assert.ok(Math.abs(r.rev - 19113) < 30, String(r.rev));
@@ -92,7 +92,7 @@ test('selling from a market that is not recovered: Alex in-game check (Läufe, s
 });
 
 test('Alex in-game check Leiterkabel (09.12.2026): 36 sold, 340 = all the market takes, buying 25 and 36', () => {
-  app.state = app.defaults();
+  app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messungen bei Tiefe 1
   const p0 = app.sellEst('Leiterkabel');
   assert.ok(Math.abs(p0 - 314) < 1);
   const r36 = app.sellRev('Leiterkabel', p0, 36), all = app.sellRev('Leiterkabel', p0, 1616);

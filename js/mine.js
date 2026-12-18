@@ -45,7 +45,10 @@ function mineRank(C = mineCargo()) {
     }
     if (mix) { const P = planWith(mix.inv, 0); const one = planWith(mix.inv, 0, 1); mix = {...mix, mt: mineTime(mix.inv), total: P.total, max: P.total, raw: planWith(mix.inv, Infinity).total, one: one.total, oneT: one.time, maxT: P.time, steps: P.plan.length, P}; }
   }
-  return {C, rows: rows.sort((a, b) => b.max / b.mt - a.max / a.mt), mix};
+  rows.sort((a, b) => b.max / b.mt - a.max / a.mt);
+  /* Mix nur zeigen, wenn er mehr je Abbauzeit bringt als das beste einzelne Erz (bei tiefen Märkten lohnt Mischen oft nicht) */
+  if (mix && rows.length && mix.max / mix.mt <= rows[0].max / rows[0].mt) mix = null;
+  return {C, rows, mix};
 }
 function mineCached() {
   const key = JSON.stringify([mineCargo(), ui.loc, ui.tier, ui.inv.wh, state.prices, state.settings, state.nstock, save.v]);
