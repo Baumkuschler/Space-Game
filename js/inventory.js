@@ -12,7 +12,7 @@ function invPrice(g) {
   state.base = state.base || {};
   if (state.base[g] > 0) return state.base[g];
   if (ui.inv.pb === 'market') {
-    const v = state.stations.map(s => (state.prices[g + '|' + s.id] || {}).sell).filter(p => p > 0);
+    const v = useSt().map(s => (state.prices[g + '|' + s.id] || {}).sell).filter(p => p > 0);
     if (v.length) return Math.max(...v);
   }
   if (REF[g]) return sellEst(g);
