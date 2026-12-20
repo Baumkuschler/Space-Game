@@ -173,7 +173,7 @@ function ordCalc(o) {
     if (s0 != null) res.band = {lo: s0 / (1 - ordTax()), txt: `Ab ${money(s0 / (1 - ordTax()))} je Stück bringt Liefern mehr als der Händler hier.`};
   } else if (k === 'bietet') {
     res.cost = 0; res.pay = V;
-    if (buyHere != null) res.opts.push({l: 'Statt beim Händler hier kaufen', v: buyHere - V, note: `Händler verlangt für ${fmt(q)} Stk. ${money(buyHere)}`});
+    if (buyHere != null) res.opts.push({l: 'Statt beim Händler hier kaufen (wenn du die Ware sowieso brauchst)', v: buyHere - V, save: true, note: `Ersparnis: Händler verlangt für ${fmt(q)} Stk. ${money(buyHere)}`});
     if (sellHere) res.opts.push({l: 'Kaufen und gleich hier an den Händler verkaufen', v: sellHere.rev - V, note: `Händler zahlt ${money(sellHere.rev)}`});
     let bo = null;
     for (const x of others) {
@@ -183,6 +183,8 @@ function ordCalc(o) {
       if (!bo || v > bo.v) bo = {l: `Kaufen und in ${x.name} verkaufen`, v, note: `Erlös ${money(R.rev)} − ${fmt(jumps(st, x.id))}×2 Sprünge ${money(tc)}`};
     }
     if (bo) res.opts.push(bo);
+    const pr = ordProcess(g, q, st, P);
+    if (pr) res.opts.push({l: `Zu ${pr.name} verarbeiten und hier verkaufen`, v: pr.val - V, note: pr.note});
     if (b0 != null) res.band = {hi: b0, txt: `Unter ${money(b0)} je Stück ist das Angebot billiger als der Händler hier.`};
   } else if (k === 'kauf') {
     const fee = ordPlace(V); res.cost = fee; res.pay = V + fee;
@@ -200,6 +202,58 @@ function ordCalc(o) {
   res.opts.forEach(x => x.v = Math.round(x.v));
   return res;
 }
+/* Beste Weiterverarbeitung von q Stück g an Station st (ein Schritt): Rezepte mit g als Zutat, übrige Zutaten hier gekauft,
+   Produkt hier verkauft (Preis fällt mit der Menge). Ergebnis = Wert der q Stück als Zutat (Erlös − Gebühren − übrige Zutaten). o_p = Stückpreis des Angebots. */
+function ordProcess(g, q, st, o_p) {
+  if (typeof RECS !== 'function') return null;
+  let best_ = null;
+  for (const r of RECS()) {
+    if (r.outs) continue;
+    const ing = r.ing.find(i => i.good === g), n = outPerPass(r);
+    if (!ing || !(n >= 1)) continue;
+    const passes = Math.floor(q / ing.qty); if (passes < 1) continue;
+    const s0 = price(r.out, st, 'sell'); if (s0 == null) continue;
+    let other = 0, ok = true;
+    for (const i of r.ing) {
+      if (i.good === g) continue;
+      const b = price(i.good, st, 'buy'), c = b == null ? null : buyCost(i.good, b, i.qty * passes, st);
+      if (c == null) { ok = false; break; }
+      other += c;
+    }
+    /* nur echte Weiterverarbeitung: die angebotene Ware ist mindestens die Hälfte des Einsatzes (sonst zählt der Gewinn
+       eines teuren Rezepts, z. B. Module der Stufe II, als Vorteil des Angebots) */
+    if (!ok || ing.qty * passes * (o_p ?? 0) < other) continue;
+    const R = sellRev(r.out, s0, passes * n, st);
+    if (!R || R.sold < passes * n * 0.999) continue;
+    const val = R.rev - (r.fee || 0) * passes - other, secs = passes * r.secs / slotsOf(effWhere(r));
+    if (!best_ || val > best_.val) best_ = {val, name: G(r.out)?.name || r.out, note: `${fmt(passes * n)} Stk. für ${money(R.rev)} − Gebühren ${money((r.fee || 0) * passes)} − übrige Zutaten ${money(other)} · Dauer ${fmtT(secs)}${q % ing.qty ? ` · ${fmt(q % ing.qty)} Stk. bleiben übrig` : ''}`};
+  }
+  return best_;
+}
+/* Mehrere Aufträge auf einmal: je Zeile „Ware; Stückpreis; Menge“ (Art und Station wie oben) */
+function ordParse(txt) {
+  return String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(.+?)\s*[;:|\t]\s*([\d.,]+)\s*(?:cr)?\s*(?:[;:|\t×x]\s*([\d.,]+))?\s*(?:stk\.?|stück)?$/i);
+    if (!m) return {line: l, err: 'nicht erkannt'};
+    const nm = m[1].trim(), G1 = state.goods.find(x => x.name.toLowerCase() === nm.toLowerCase()) || (Object.keys(CAT_REF).find(x => x.toLowerCase() === nm.toLowerCase()));
+    if (!G1) return {line: l, err: 'Ware unbekannt'};
+    return {line: l, g: typeof G1 === 'string' ? G1 : G1.id, name: typeof G1 === 'string' ? G1 : G1.name, p: parseNum(m[2]), q: m[3] ? Math.max(1, Math.round(parseNum(m[3]))) : 1};
+  });
+}
+function ordList(o) {
+  const L = ordParse(o.list);
+  if (!L.length) return '';
+  const rows = L.map(x => {
+    if (x.err) return {x};
+    const R = ordCalc({k: o.k, st: o.st, g: x.g, p: x.p, q: x.q}), b = ordBest(R.opts), sv = R.opts.find(y => y.save);
+    return {x, R, b, sv};
+  }).sort((a, b) => (b.b?.v ?? -Infinity) - (a.b?.v ?? -Infinity));
+  const tot = rows.reduce((t, r) => t + (r.b && r.b.v > 0 ? r.b.v : 0), 0);
+  return `<div class="tw"><table><thead><tr><th>Ware</th><th>Stückpreis</th><th>Menge</th><th>Händler hier</th><th>Beste Möglichkeit</th><th>Gewinn bzw. Vorteil</th></tr></thead><tbody>${rows.map(({x, R, b, sv}) => x.err
+    ? `<tr><td colspan="6" class="u">${esc(x.line)}: ${x.err}</td></tr>`
+    : `<tr><td>${esc(x.name)}</td><td>${money(x.p)}</td><td>${fmt(x.q)}</td><td class="rank">kauft ${R.s0 != null ? money(R.s0) : '–'} · verkauft ${R.b0 != null ? money(R.b0) : '–'}</td><td>${b ? esc(b.l) + `<div class="rank">${b.note}</div>` : '<span class="u">keine Preise</span>'}${sv && sv !== b ? `<div class="rank">Ersparnis statt Händler: ${gain(sv.v, ' Cr')}</div>` : ''}</td><td><b>${b ? gain(b.v, ' Cr') : ''}</b></td></tr>`).join('')}</tbody></table></div>`
+    + `<div class="sub">Zusammen ${gain(Math.round(tot), ' Cr')} aus den lohnenden Zeilen (jede Zeile einzeln gerechnet; „woanders“ zählt je Zeile einen eigenen Hin- und Rückflug).</div>`;
+}
 function ordCard() {
   const o = ui.ord ||= {k: 'sucht', st: homeSt(), g: 'Eisen', p: null, q: null};
   if (!S(o.st)) o.st = homeSt();
@@ -214,7 +268,7 @@ function ordCard() {
     const head = `<div class="sub">${shipNote ? shipNote + '<br>' : ''}Händler hier: kauft an für ${R.s0 != null ? money(R.s0) : '–'}, verkauft für ${R.b0 != null ? money(R.b0) : '– (verkauft die Ware nicht)'} je Stück. ${R.band ? R.band.txt : ''}</div>`;
     if (!ok) body = head + '<div class="u">Stückpreis und Menge aus dem Auftrag eintragen, dann siehst du, ob er sich lohnt.</div>';
     else {
-      const best = R.opts.reduce((m, x) => !m || x.v > m.v ? x : m, null);
+      const best = ordBest(R.opts);
       const verdict = !best ? '<span class="u">Kein Vergleich möglich (keine Preise).</span>' : best.v > 0 ? `<b class="g">Lohnt sich: +${money(best.v)}</b>&nbsp;mit „${esc(best.l)}“.` : `<b class="r">Lohnt sich nicht</b>&nbsp;(beste Möglichkeit ${money(best.v)}).`;
       const sum = `Auftragswert ${money(R.V)} (${fmt(R.q)} × ${money(o.p)})${R.cost ? `, Gebühren für dich ${money(R.cost)}` : ', keine Gebühr für dich'}${R.get != null ? `, du bekommst ${money(R.get)}` : ''}${R.pay != null ? `, du zahlst ${money(R.pay)}` : ''}.`;
       body = head + `<div class="ordv">${verdict}</div><div class="sub">${sum}</div>`
@@ -228,8 +282,16 @@ function ordCard() {
     <label>Stückpreis (Cr)<input data-ord="p" inputmode="decimal" value="${num(o.p) ? String(o.p).replace('.', ',') : ''}" placeholder="z. B. 156"></label>
     <label>Menge<input data-ord="q" inputmode="numeric" value="${num(o.q) ? o.q : ''}" placeholder="1"></label></div>
     ${body}
+    <details class="fold sub-fold"${ui.open?.ordl ? ' open' : ''} data-fold="ordl"><summary><b>Mehrere Aufträge auf einmal</b> <span class="rank">Art und Station wie oben</span></summary>
+    <div class="row"><label style="flex:1 1 420px">Je Zeile: Ware; Stückpreis; Menge<textarea data-ord="list" rows="4" placeholder="Eisen; 120; 5000&#10;Läufe; 1300; 40">${esc(o.list || '')}</textarea></label></div>${ordList(o)}</details>
     <div class="sub">Gebühren laut Spieldaten: ${fmt(ORD.fee * 100)} % vom Auftragswert. ${fmt(Math.round(ORD.fee * ORD.place * 1000) / 10)} % Maklergebühr zahlt, wer einstellt (mind. ${fmt(ORD.minFee)} Cr, auch wenn niemand liefert), ${fmt(Math.round(ordTax() * 1000) / 10)} % Umsatzsteuer zahlt, wer die Ware gibt. Wer einen Verkaufsauftrag bedient, zahlt nichts extra. Aufträge laufen ${fmt(ORD.hours / 24)} Tage, höchstens ${fmt(ORD.maxOpen)} offene je System. „Woanders“ rechnet Hin- und Rückflug mit ${money(jumpCost())} je Sprung.</div></details>`;
 }
 
 /* Schalter „PvP-Gebiete meiden“ (auch oben in der Kopfzeile) */
 const pvpBox = () => `<input type="checkbox" data-pvp${noPvp() ? ' checked' : ''}>`;
+
+/* Beste Möglichkeit: echte Gewinne (verkaufen, verarbeiten) gehen vor einer bloßen Ersparnis */
+function ordBest(opts) {
+  const pick = L => L.reduce((m, x) => !m || x.v > m.v ? x : m, null), g = pick(opts.filter(x => !x.save));
+  return g && (g.v > 0 || !opts.some(x => x.save)) ? g : pick(opts);
+}

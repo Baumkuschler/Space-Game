@@ -50,7 +50,7 @@ test('market orders: fees 1 % placement (min 10 Cr) and 2 % tax for whoever give
   /* jemand bietet 10 Stück an: Käufer zahlt keine Gebühr */
   R = app.ordCalc({k: 'bietet', st: 'tau', g: 'Eisen', p: 150, q: 10});
   assert.equal(R.cost, 0); assert.equal(R.pay, 1500);
-  assert.ok(R.opts.find(x => x.l === 'Statt beim Händler hier kaufen').v > 0);
+  assert.ok(R.opts.find(x => x.save).v > 0);
   /* eigener Verkaufsauftrag: 3 % weg, Maklergebühr mindestens 10 Cr */
   R = app.ordCalc({k: 'verk', st: 'tau', g: 'Eisen', p: 200, q: 1000});
   close(R.get, 200000 * 0.97);
@@ -91,4 +91,27 @@ test('PvP switch: epsilon Eridani and Luytens Stern drop out of routes, round tr
   assert.ok(!R.opts.some(x => x.l.includes('epsilon')));
   assert.ok(!app.valueInv({Eisen: 100}).stations.some(s => s.id === 'epseri'));
   assert.equal(app.best('Eisen', '*', 'sell'), app.price('Eisen', 'pro', 'sell'));   // ohne PvP: Procyon (+35,2 %) statt epsilon Eridani (+82,8 %)
+});
+
+test('player offers: processing option and several offers at once', () => {
+  app.state = app.defaults();
+  const R = app.ordCalc({k: 'bietet', st: 'tau', g: 'Eisen', p: 120, q: 1000});
+  const pr = R.opts.find(x => x.l.startsWith('Zu '));
+  assert.ok(pr, 'Eisen ist Zutat, also gibt es eine Weiterverarbeitung');
+  assert.ok(R.opts.find(x => x.save).v > 0);   // 120 < 212,75
+  const L = app.ordParse('Eisen; 120; 1000\nLäufe: 1.300 × 40\nQuatsch; 5\nkaputt');
+  assert.equal(L.length, 4);
+  assert.deepEqual([L[0].g, L[0].p, L[0].q], ['Eisen', 120, 1000]);
+  assert.deepEqual([L[1].g, L[1].p, L[1].q], ['Läufe', 1300, 40]);
+  assert.equal(L[2].err, 'Ware unbekannt'); assert.equal(L[3].err, 'nicht erkannt');
+});
+
+test('player offers: a real profit (sell, process) wins the verdict over a mere saving', () => {
+  app.state = app.defaults();
+  const R = app.ordCalc({k: 'bietet', st: 'pro', g: 'Eisen', p: 120, q: 2000});
+  const b = app.ordBest(R.opts);
+  assert.ok(!b.save && b.v > 0);
+  /* lohnt kein Weiterverkauf, bleibt die Ersparnis die beste Möglichkeit */
+  assert.ok(app.ordBest([{l: 'a', v: 28, save: true}, {l: 'b', v: -500}]).save);
+  assert.equal(app.ordBest([{l: 'a', v: 900, save: true}, {l: 'b', v: 10}]).l, 'b');
 });
