@@ -125,9 +125,9 @@ test('trade route: best quantity and largest profitable quantity follow the mark
   app.state = app.defaults(); app.state.settings.depthF = 1;   // Staffel-1-Messkurven bei Tiefe 1
   const now = Date.now();
   app.state.prices['Eisen|tau'] = {buy: 100, ts: now};
-  app.state.prices['Eisen|pro'] = {sell: 180, ts: now};
+  app.state.prices['Eisen|eri40'] = {sell: 180, ts: now};   // 40 Eridani B: Eisen ohne eigenen Markt (Lager wie tau Ceti)
   app.state.settings.cargo = 150;
-  const r = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'pro');
+  const r = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'eri40');
   const cap = Math.floor(150 / r.g.vol), N = app.nstock('Eisen'), a = N + 3;
   /* unabhängig nachrechnen: Stück für Stück */
   let P = 0, best = 0, bestP = 0, max = 0;
@@ -138,12 +138,13 @@ test('trade route: best quantity and largest profitable quantity follow the mark
     if (P >= 0) max = k + 1;
   }
   assert.equal(r.units, best);
-  close(r.load, bestP);
+  close(r.gross, bestP);
+  close(r.load, bestP - app.jumpCost());   // 1 Sprung tau → 40 Eridani B
   assert.equal(r.max, max);
   assert.ok(r.max >= r.units && r.units > 0 && r.units <= N);
   /* Mengenabschlag aus: alles einladen, linear */
   app.state.settings.qtyOff = true;
-  const r2 = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'pro');
+  const r2 = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'eri40');
   assert.equal(r2.units, cap);
-  close(r2.load, 80 * cap);
+  close(r2.gross, 80 * cap);
 });

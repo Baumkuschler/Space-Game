@@ -235,10 +235,10 @@ function chainOf(r) {
 const effWhere = r => r.where === 'Raffinerie/Bordschmelze' ? (ymode() === 'bord' ? 'Schmelze an Bord' : 'Raffinerie') : r.where;
 /* Einkauf von q Stück an einer Station ab Startpreis b0: jedes gekaufte Stück senkt das Lager, der Preis steigt mit
    √(a ÷ (a − k)), a = Normalbestand + 3 (gemessen, docs/marktmessung.md). null = mehr, als der Markt auf Lager hat. */
-function buyCost(g, b0, q) {
+function buyCost(g, b0, q, s) {
   if (!(q > 0)) return 0;
-  if (!qtyOn()) return b0 * q;
-  const N = nstock(g); if (q > N + 1e-9) return null;
+  if (!qtyOn() || FIXED.has(g)) return b0 * q;
+  const N = nstock(g, s); if (q > N + 1e-9) return null;
   const a = N + A_OFF;
   return b0 * 2 * Math.sqrt(a) * (Math.sqrt(a + 0.5) - Math.sqrt(a - q + 0.5));
 }

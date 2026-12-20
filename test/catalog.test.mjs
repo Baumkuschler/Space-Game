@@ -24,8 +24,10 @@ test('game data: stations do not sell goods they only buy (no estimated buy pric
 
 test('game data: trade finds the Eisen route into epsilon Eridani', () => {
   app.state = app.defaults();
+  app.state.settings.cargo = 7500;
   const r = app.tradeRows().find(x => x.g.id === 'Eisen' && x.a.id === 'tau' && x.b.id === 'epseri');
-  assert.ok(r && r.m > 0 && r.load > 0);
+  assert.ok(r && r.m > 0 && r.gross > 0 && r.load > 0);
+  assert.equal(r.j, 4); assert.ok(Math.abs(r.load - (r.gross - 4 * app.jumpCost())) < 1e-6);   // 4 Sprünge abgezogen
   assert.ok(!app.tradeRows().some(x => x.g.id === 'Deuterium' && x.a.id === 'tau'));
 });
 
@@ -64,10 +66,10 @@ test('game data 0.7.2: recipes for Sprungantrieb I and Märzbach', () => {
   assert.equal(app.SYSINFO.eri40.warpRep, 110);
 });
 
-test('game data 0.7.2: nine systems, market depth grows with pilots for mass goods only', () => {
+test('game data 0.7.3: nine systems, market depth grows with pilots for mass goods only', () => {
   app.state = app.defaults();
   assert.equal(app.STATIONS.length, 9); assert.ok(app.state.stations.some(s => s.id === 'sir'));
-  assert.equal(app.GAME_VER, '0.7.2-alpha');
+  assert.equal(app.GAME_VER, '0.7.3-alpha');
   assert.equal(app.depthF(), 67.7);   // gemessen 18.12.
   app.state.settings.pilots = 50;
   const f = (50 / 5) ** 0.9;

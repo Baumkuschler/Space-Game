@@ -114,7 +114,10 @@ function sellPct() {
 const sellEst = g => REF[g] ? Math.round(REF[g] * sellPct().pct) / 100 : null;
 const qtyOn = () => !(state.settings && state.settings.qtyOff);
 /* Normalbestand einer Ware: eigener Eintrag, sonst gemessen, sonst laut Spieldaten (CAT_STOCK), sonst Standard */
-function nstock(g) {
+/* s = Station: Waren mit eigenem Markt dort (MSTOCK, z. B. Eisen in epsilon Eridani) haben dort ihr eigenes Lager */
+const mst = (g, s) => s && typeof MSTOCK !== 'undefined' && MSTOCK[g] && MSTOCK[g][s] || null;
+function nstock(g, s) {
+  const m = mst(g, s); if (m) return m[0] * (m[3] ? depthF() : 1);
   const d = state.nstock && state.nstock[g];
   if (d > 0) return d;
   if (NSTOCK[g]) return NSTOCK[g];
@@ -129,16 +132,16 @@ const sqSum = (a, s) => s > 0 ? 2 * Math.sqrt(a) * (Math.sqrt(a + s - 0.5) - Mat
    Staffel 1 gemessen: Läufe 200, Leiterkabel 400, Schaltkreise 300, Kabelbaum S I 30 – genau die Werte der Spieldaten. */
 const HSTOCK = {};
 /* Höchstbestand: gemessen, sonst laut Spieldaten (mit Markttiefe) – aber nur, wenn auch der Normalbestand aus den Spieldaten stammt */
-const hstock = g => HSTOCK[g] || (CAT_STOCK[g] && nstock(g) === CAT_STOCK[g][0] * scaleOf(g) ? CAT_STOCK[g][1] * scaleOf(g) : null);
+const hstock = (g, s) => { const m = mst(g, s); return m ? m[1] * (m[3] ? depthF() : 1) : HSTOCK[g] || (CAT_STOCK[g] && nstock(g) === CAT_STOCK[g][0] * scaleOf(g) ? CAT_STOCK[g][1] * scaleOf(g) : null); };
 /* s = Station: der Mindestpreis steigt mit dem Aufschlag der Station mit, die Markttiefe bleibt gleich */
 function depth(g, p0 = sellEst(g), s) {
   if (FIXED.has(g)) return Infinity;
-  const H = hstock(g);
-  if (H) return Math.max(0, H - nstock(g));
+  const H = hstock(g, s);
+  if (H) return Math.max(0, H - nstock(g, s));
   if (s) p0 = p0 / mk(g, s);
   if (!MINP[g] || !(p0 > 0)) return Infinity;
   if (p0 <= MINP[g]) return 0;
-  const a = nstock(g) + A_OFF;
+  const a = nstock(g, s) + A_OFF;
   return a * ((p0 / MINP[g]) ** 2 - 1);
 }
 /* Erlös beim Verkauf von q Stück mit Startpreis p0 (bei Normalbestand): {rev, sold, avg, last} */
@@ -146,7 +149,7 @@ function sellRev(g, p0, q, st) {
   if (p0 == null || !(q > 0)) return {rev: p0 == null ? null : 0, sold: 0, avg: p0, last: p0};
   const D = qtyOn() ? depth(g, p0, st) : Infinity;
   if (!isFinite(D)) return {rev: p0 * q, sold: q, avg: p0, last: p0};
-  const a = nstock(g) + A_OFF, s = Math.min(q, D);
+  const a = nstock(g, st) + A_OFF, s = Math.min(q, D);
   if (!(s > 0)) return {rev: 0, sold: 0, avg: p0, last: p0};
   const rev = p0 * sqSum(a, s);
   return {rev, sold: s, avg: rev / s, last: p0 * Math.sqrt(a / (a + Math.max(0, s - 1)))};
@@ -154,20 +157,20 @@ function sellRev(g, p0, q, st) {
 /* Kaufen senkt den Lagerbestand um 1 je Stück, der Preis steigt mit derselben Formel (Kauf und Verkauf bewegen sich
    gemeinsam, docs/marktmessung.md): Preis des k-ten gekauften Stücks = Startpreis × √(a ÷ (a − k)), a = Normalbestand + 3.
    Mehr als der Bestand (Normalbestand) ist nicht zu haben. Annahme: die Station steht beim Kauf auf Normalbestand. */
-const buyPrice = (g, b0, k) => qtyOn() && !FIXED.has(g) ? b0 * Math.sqrt((nstock(g) + A_OFF) / (nstock(g) + A_OFF - k)) : b0;
-const buyMax = g => qtyOn() && !FIXED.has(g) ? Math.floor(nstock(g)) : Infinity;
+const buyPrice = (g, b0, k, s) => qtyOn() && !FIXED.has(g) ? b0 * Math.sqrt((nstock(g, s) + A_OFF) / (nstock(g, s) + A_OFF - k)) : b0;
+const buyMax = (g, s) => qtyOn() && !FIXED.has(g) ? Math.floor(nstock(g, s)) : Infinity;
 /* Beste Menge für eine Handelsroute: kaufen zu b0 (steigt), verkaufen zu s0 (fällt), höchstens cap Stück.
    best = Menge mit dem höchsten Gewinn, max = größte Menge, bei der die Fahrt insgesamt noch Gewinn bringt. */
-function tradeQty(g, b0, s0, cap, sb) {
-  const lim = Math.min(cap, buyMax(g), qtyOn() ? Math.floor(depth(g, s0, sb)) : Infinity);
-  const why = lim === cap ? 'Frachtraum' : lim === buyMax(g) ? 'Lager der Kaufstation leer' : 'Verkaufsmarkt voll';
+function tradeQty(g, b0, s0, cap, sb, sa) {
+  const lim = Math.min(cap, buyMax(g, sa), qtyOn() ? Math.floor(depth(g, s0, sb)) : Infinity);
+  const why = lim === cap ? 'Frachtraum' : lim === buyMax(g, sa) ? 'Lager der Kaufstation leer' : 'Verkaufsmarkt voll';
   const res = {best: 0, bestP: 0, max: 0, lim, why, maxWhy: why, cost: 0, rev: 0};
   if (!(b0 > 0) || !(s0 > 0) || !(lim > 0)) return res;
   if (!qtyOn()) { const m = s0 - b0; if (m > 0) Object.assign(res, {best: lim, bestP: m * lim, max: lim, cost: b0 * lim, rev: s0 * lim}); res.maxWhy = why; return res; }
-  const a = nstock(g) + A_OFF;
+  const a = nstock(g, sb) + A_OFF;
   let P = 0, cost = 0, rev = 0;
   for (let k = 0; k < lim; k++) {
-    const b = buyPrice(g, b0, k), s = MINP[g] ? s0 * Math.sqrt(a / (a + k)) : s0;
+    const b = buyPrice(g, b0, k, sa), s = MINP[g] ? s0 * Math.sqrt(a / (a + k)) : s0;
     P += s - b; cost += b; rev += s;
     if (P > res.bestP + 1e-9) Object.assign(res, {best: k + 1, bestP: P, cost, rev});
     if (P >= 0) res.max = k + 1; else if (s - b < 0) break;

@@ -194,6 +194,7 @@ document.addEventListener("change", e => {
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; try { localStorage.setItem('sg_loc', ui.loc); } catch (e) {} render(); return; }
   if (d.mine !== undefined) { const v = parseNum(t.value), k = d.mine === 'rate' ? 'mineRate' : 'mineCargo'; if (v > 0) state.settings[k] = v; else delete state.settings[k]; save(); render(); return; }
+  if (d.ord !== undefined) { ordEdit(t); return; }
   if (d.mk !== undefined) { ui.mk[d.mk] = d.mk === 'maxIng' ? +t.value : t.value; render(); return; }
   if (d.pf !== undefined) { ui.pf[d.pf] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }
@@ -213,7 +214,9 @@ document.addEventListener("change", e => {
   else if (d.mode) state.mode[d.mode] = t.value;
   else if (d.set) {
     const v = parseNum(t.value);
-    if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
+    if (d.set === "capital") { if (v != null && v > 0) state.settings.capital = v; else delete state.settings.capital; }
+    else if (d.set === "jumpCost") { if (v != null && v >= 0) state.settings.jumpCost = v; else delete state.settings.jumpCost; }
+    else if (d.set === "cargo") { if (v != null && v > 0) state.settings.cargo = v; } else if (d.set === "ymode") state.settings.yieldMode = t.value;
     else if (d.set === "sellPct" || d.set === "buyPct" || d.set === "nstockDef" || d.set === "pilots" || d.set === "depthF") { if (v != null && v > 0) state.settings[d.set] = v; else delete state.settings[d.set]; }
     else { const k = d.set.slice(2); if (v == null) delete state.settings.travel[k]; else state.settings.travel[k] = v; }
   } else if (d.edit) {

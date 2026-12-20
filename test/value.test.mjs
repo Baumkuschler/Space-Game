@@ -11,9 +11,9 @@ test('inventory value: estimated sell price with quantity drop, same at stations
   assert.equal(V.items.length, 2);
   const want = app.sellRev('Eisen', app.sellEst('Eisen'), 100).rev + app.sellRev('Nickel', app.sellEst('Nickel'), 50).rev;
   for (const s of V.stations.filter(s => s.id === 'tau' || s.id === 'eri40')) { close(s.total, want); close(s.est, want); }
-  /* epsilon Eridani zahlt laut Spieldaten +82,8 % auf Eisen und Nickel, die Markttiefe bleibt gleich */
+  /* epsilon Eridani zahlt laut Spieldaten +82,8 % auf Eisen und Nickel und hat für beide ein eigenes Lager (MSTOCK) */
   const eps = V.stations.find(s => s.id === 'epseri');
-  close(eps.total, want * 1.828, 1e-3);
+  close(eps.total, app.sellRev('Eisen', app.sellEst('Eisen') * 1.828, 100, 'epseri').rev + app.sellRev('Nickel', app.sellEst('Nickel') * 1.828, 50, 'epseri').rev, 1e-3);
   assert.ok(V.mix >= want - 1e-6);
   assert.ok(V.items.every(x => Object.values(x.per).every(p => p.est)));
 });
