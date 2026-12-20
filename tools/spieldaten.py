@@ -20,6 +20,8 @@ SYSTEMS = [('system_1', 'tau', 'tau Ceti'), ('system_1b', 'alp', 'Alpha Centauri
            ('system_4a', 'sir', 'Sirius'), ('system_3', 'pro', 'Procyon'), ('system_4b', 'aus', 'Austrini'),
            ('system_4c', 'wolf', 'Wolf 359'), ('system_4', 'epseri', 'epsilon Eridani'), ('system_5', 'luy', 'Luytens Stern')]
 SID = {s: i for s, i, _ in SYSTEMS}
+# Verpackte Schiffe: Masse im Spiel abgelesen (Eigenschaften → Details, Alex 20.12.2026); Volumen steht in den Daten
+HULL_MASS = {'hull_miner': 1_050_000, 'hull_hauler': 3_000_000}
 # Namen, die der Rechner seit jeher anders schreibt als das Spiel
 # Schiffe heißen im Rechner wie in den Patchnotes (ohne Hersteller)
 HULL_NAME = {'hull_rts56': 'Tyr', 'hull_sr6': 'Maulwurf', 'hull_rts42': 'Argonaut'}
@@ -71,6 +73,7 @@ def load(dll):
         if 'core_goods' in d: G['core'] = d['core_goods']
         if 'connections' in d and 'systems' in d: G['world'] = d
         if 'containers' in d: G['containers'] = d['containers']
+        if 'fees_share_of_spread' in d: G['orders'] = d
     return G
 
 
@@ -122,6 +125,17 @@ def main(dll, ver):
     for h, x in G['hulls'].items():
         if x.get('packaged_volume') and h in goods: vol[nm(h)] = x['packaged_volume']
 
+    # Masse je Einheit (kg); verpackte Schiffe stehen nicht in den Inhaltsdateien, nur im Spiel (Eigenschaften → Details)
+    mass = {}
+    for i, x in G['items'].items():
+        if x.get('mass') is not None: mass[nm(i)] = x['mass']
+    for m in G['modules']:
+        if m.get('mass') is not None and not m['id'].startswith('npc'): mass[nm(m['id'])] = m['mass']
+    for c in G.get('containers', []):
+        if c.get('mass') is not None: mass[nm(c['id'])] = c['mass']
+    for h, kg in HULL_MASS.items():
+        if h in G['hulls']: mass[nm(h)] = kg
+
     # Grundpreise, Bestände (Markt von tau Ceti), Aufschläge, Waren ohne Verkauf
     ref, stock, scale, markup = {}, {}, [], {}
     for i, x in goods.items():
@@ -150,6 +164,32 @@ def main(dll, ver):
                 k = (1 + (perO if o.get('origin_good') else per)) ** j
             if abs(k - 1) > 1e-9: f[sid] = round(k, 4)
         if f: markup[n] = f
+    # Eigene Lager je Station (Ziel, Höchst, Start) für Waren mit eigenem Markt dort (origins.markets) und für Herkunftswaren
+    # (im Herkunftssystem das Ziellager der Herkunft, anderswo Kesslers Werte, z. B. Stilles Auge in tau Ceti 3 statt 10).
+    # Diese Lager wachsen nicht mit den Piloten.
+    mstock = {}
+    for i, o in orig.items():
+        x = goods.get(i)
+        if not x or i.startswith('hull_') or not x.get('target_stock'): continue
+        src = [twins.get(z, z) for z in o['systems']]
+        for s, sid, _ in SYSTEMS:
+            ss = twins.get(s, s)
+            mo = (o.get('markets') or {}).get(s) or (o.get('markets') or {}).get(ss) or {}
+            if mo.get('target_stock'):
+                t = mo['target_stock']; e = [t, mo.get('max_stock', max(x.get('max_stock') or 0, t * 5)), mo.get('start_stock', t)]
+            elif o.get('origin_good'):
+                if s in o['systems'] or ss in src:
+                    t = o.get('target_stock') or x['target_stock']; e = [t, max(x.get('max_stock') or t, t), t]
+                else:
+                    e = [x['target_stock'], x.get('max_stock') or x['target_stock'], x.get('start_stock', x['target_stock'])]
+            else:
+                # ohne eigenen Markt: Kesslers Liste, als Massenware mit der Pilotenzahl wachsend (4. Wert 1), z. B. Helium-3 in Procyon
+                d = core.get(i, 1)
+                e = [x['target_stock'] * d, (x.get('max_stock') or x['target_stock']) * d, x.get('start_stock', x['target_stock']) * d, 1]
+            mstock.setdefault(nm(i), {})[sid] = e
+    OR = G.get('orders') or {}
+    orders = {'fee': round(OR.get('fees_share_of_spread', 0.1) * K['spread'], 6), 'place': round(OR.get('placement_share', 1 / 3), 6),
+              'minFee': OR.get('min_placement_fee', 10), 'hours': OR.get('duration_hours', 168), 'maxOpen': OR.get('max_open_per_pilot', 20)}
     nobuy = {}
     sysinfo = {}
     for s, sid, sname in SYSTEMS:
@@ -197,8 +237,17 @@ const MARKET = {J(market)};
 const CAT_REF = {J(ref)};
 /* Volumen je Einheit (m³) */
 const CAT_VOL = {J(vol)};
+/* Masse je Einheit (kg); verpackte Schiffe, soweit im Spiel abgelesen */
+const CAT_MASS = {J(mass)};
 /* Ziel- und Höchstlager je Ware im Markt von tau Ceti bei wenigen Piloten (Kernwaren schon mit ihrer Tiefe) */
 const CAT_STOCK = {J(stock)};
+/* Eigene Lager je Station [Ziel, Höchst, Start, wächst] für Waren mit Herkunft (feste Märkte und Herkunftswaren wachsen nicht
+   mit den Piloten; steht als 4. Wert 1, gilt Kesslers Liste × Markttiefe wie bei Massenware).
+   Start = Lager zu Beginn; bei reinen Verbrauchsmärkten (z. B. Eisen in Procyon) liegt es oft weit unter dem Ziel. */
+const MSTOCK = {J(mstock)};
+/* Marktaufträge der Spieler: Gebühren zusammen fee × Auftragswert, davon place als Maklergebühr beim Einstellen
+   (mindestens minFee Cr, nicht erstattet), der Rest als Umsatzsteuer für den, der die Ware gibt. Laufzeit hours Stunden. */
+const ORDERS = {J(orders)};
 /* Waren, deren Lager mit der Pilotenzahl wächst (Massenware; nicht Schiffe, Module, Container, Handelswaren) */
 const DEPTH_SCALE = new Set({J(sorted(scale))});
 /* Preisaufschlag je Station (Faktor auf den Grundpreis, für Kauf und Verkauf): Ware, die im System nicht entsteht, kostet
