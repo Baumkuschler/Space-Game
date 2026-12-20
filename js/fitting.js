@@ -113,6 +113,21 @@ const SLOTS = [['hi', 'High'], ['mid', 'Mid'], ['lo', 'Low']];
 const DT = {I:'Ionen', B:'Ballistik', A:'Antimaterie'};
 const USE = {D:'dauernd', A:'aktiv', F:'beim Feuern', M:'beim Abbauen', S:'beim Schmelzen'};
 const hullOf = id => HULLS.find(h => h.id === id) || HULLS[0];
+/* Gestufte Upgrades an der Werft (Spieldaten 0.7.3, content/upgrades/ship_upgrades.yaml): 4 Linien × 4 Stufen, jede Stufe setzt die vorige
+   voraus, Preis 1 Mio Cr × 5^(Stufe−1) = 1 / 5 / 25 / 125 Mio Cr. Wirkung je Stufe: CPU +5 fest, Netz/Fracht/Struktur+Ablator +5 % vom
+   Rumpfwert; die Stufen zählen zusammen, Prozente mit gleichnamigen Modulboni addiert (gleiche Attribute wie die Module).
+   Sie hängen am Schiff: Einpacken oder Zerstörung = weg. */
+const UPG = {first:1e6, factor:5, max:4, lines:[
+  {id:'cpu', n:'CPU', txt:'+5 CPU'}, {id:'net', n:'Netz', txt:'+5 % Netz'},
+  {id:'cargo', n:'Frachtraum', txt:'+5 % Frachtraum'}, {id:'hull', n:'Struktur · Ablator', txt:'+5 % Struktur, +5 % Ablator'}]};
+const upgPrice = lv => UPG.first * UPG.factor ** (lv - 1);            /* Preis der Stufe lv (1..4) */
+const upgSpent = lv => { let c = 0; for (let i = 1; i <= lv; i++) c += upgPrice(i); return c; };
+function upgOf(u) { const o = {}; for (const l of UPG.lines) { const v = Math.floor(+(u || {})[l.id] || 0); o[l.id] = Math.min(UPG.max, Math.max(0, v)); } return o; }
+/* Rumpf mit eingebauten Upgrades: CPU und Netz direkt, Fracht/Struktur/Ablator als Prozent-Zuschlag für fitStats */
+function upHull(h, u) {
+  u = upgOf(u); if (!UPG.lines.some(l => u[l.id])) return h;
+  return {...h, base0: h, upg: u, cpu: h.cpu + 5 * u.cpu, net: h.net * (1 + 0.05 * u.net), upCargo: 5 * u.cargo, upHu: 5 * u.hull, upAr: 5 * u.hull};
+}
 const harOf = (h, t = 1) => `Kabelbaum ${h.harness} ${'I'.repeat(t)}`;
 function emptyFit(h) { return {drive:'Antrieb I', jump:null, harness:harOf(h), hi:Array(h.hi).fill(null), mid:Array(h.mid).fill(null), lo:Array(h.lo).fill(null), off:{}}; }
 function stdFit(h) {
@@ -170,11 +185,11 @@ function fitStats(h, f, au = 1, full = true) {
   const fuelNow = drive?.fuel != null ? drive.fuel * thr : null, wfA = drive?.wfA != null ? drive.wfA * wfF : null, wf0 = drive?.wf0 != null ? drive.wf0 * wfF : null;
   const warpRange = wfA ? Math.max(0, (h.tank - wf0) / wfA) : null;
   const runOf = n => n >= -1e-9 ? Infinity : bat * 3600 / -n;
-  const cargo = Math.max(0, h.cargo * (1 + sum('cargoPct') / 100)), pod = h.pod || 0;
+  const cargo = Math.max(0, h.cargo * (1 + (sum('cargoPct') + (h.upCargo || 0)) / 100)), pod = h.pod || 0;
   const speed = Math.max(0, ((drive?.tempo || 0) + h.spd) * (1 + sum('spdPct') / 100));
   const abOn = sl.some(x => x.m.ab && isOn(f, x)), speedAB = speed * (1 + (has('ab') ? 0.5 : 0));
   const acc = (drive?.acc || 0) * (1 + sum('accPct') / 100), warp = drive?.warp || 0;
-  const shield = sum('shield') * Math.max(0, 1 + (sum('shPct') + (h.shPct || 0)) / 100), armor = h.armor * Math.max(0, 1 + sum('arPct') / 100), hull = h.hull * (1 + sum('huPct') / 100);
+  const shield = sum('shield') * Math.max(0, 1 + (sum('shPct') + (h.shPct || 0)) / 100), armor = h.armor * Math.max(0, 1 + (sum('arPct') + (h.upAr || 0)) / 100), hull = h.hull * (1 + (sum('huPct') + (h.upHu || 0)) / 100);
   const harden = sl.filter(x => x.m.shRes && isOn(f, x)).reduce((s, x) => s + x.m.shRes, 0);
   /* Aushalten (EHP): Schild, Panzerung und Rumpf, je mit Resistenz hochgerechnet (max. 75 %, Annahme).
      Gesamtwert für gemischten Schaden (je ein Drittel Ionen/Ballistik/Antimaterie): HP ÷ durchschnittlich durchgelassener Anteil */
