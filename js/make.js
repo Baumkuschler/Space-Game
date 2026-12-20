@@ -42,8 +42,9 @@ function valueOf(raw, f) {
 }
 /* Günstigste Beschaffung je Stück: pro Zutat entweder kaufen oder herstellen (rekursiv).
    Ergebnis je Stück: cost, secs, buys (Waren, die du kaufst: Rohstoffe UND fertige Zwischenprodukte),
-   made (Waren, die du selbst herstellst, inkl. der Ware selbst) und fee (Gebühren aller Herstellschritte) */
-function cheapest(g, seen, top) {
+   made (Waren, die du selbst herstellst, inkl. der Ware selbst) und fee (Gebühren aller Herstellschritte).
+   pol (optional): g → 'buy' | 'make' | null; erzwingt je Ware fertig kaufen bzw. selbst herstellen, sofern möglich, sonst günstigste Wahl */
+function cheapest(g, seen, top, pol) {
   const buy = top ? null : best(g, ui.hst, 'buy');
   let m = null;
   if (!seen.includes(g)) for (const r of RECS()) {
@@ -51,7 +52,7 @@ function cheapest(g, seen, top) {
     if (n < 1) continue;
     let c = r.fee || 0, t = r.secs, f = r.fee || 0, ok = true; const buys = {}, made = {};
     for (const i of r.ing) {
-      const x = cheapest(i.good, [...seen, g], false);
+      const x = cheapest(i.good, [...seen, g], false, pol);
       if (!x) { ok = false; break; }
       c += i.qty * x.cost; t += i.qty * x.secs; f += i.qty * x.fee;
       for (const [k, v] of Object.entries(x.buys)) buys[k] = (buys[k] || 0) + v * i.qty / n;
@@ -59,16 +60,22 @@ function cheapest(g, seen, top) {
     }
     if (ok && (!m || c / n < m.cost)) { made[g] = 1; m = {cost:c / n, secs:t / n, buys, made, fee:f / n}; }
   }
-  return buy != null && (!m || buy <= m.cost) ? {cost:buy, secs:0, buys:{[g]:1}, made:{}, fee:0} : m;
+  const B = buy != null ? {cost:buy, secs:0, buys:{[g]:1}, made:{}, fee:0} : null, w = pol ? pol(g) : null;
+  if (w === 'buy' && B) return B;
+  if (w === 'make' && m) return m;
+  return B && (!m || buy <= m.cost) ? B : m;
 }
+/* Regel für die Einkaufsliste: je Ware deine Wahl (ov), sonst bei mode 'buy' alles fertig kaufen, was es zu kaufen gibt */
+const shopPol = (mode, ov) => g => (ov && ov[g]) || (mode === 'buy' ? 'buy' : null);
 /* Einkaufs- und Bauplan für eine Liste von Modulen {n, q, buy, build} (siehe fitCost): je Modul fertig kaufen oder bauen,
    beim Bauen je Zutat kaufen (auch fertige Zwischenprodukte) oder selbst herstellen, was günstiger ist */
-function shopPlan(rows) {
+function shopPlan(rows, pol) {
   const p = {buyL:[], makeL:[], buys:{}, made:{}, fee:0, secs:0};
   for (const x of rows) {
-    const c = x.build != null && (x.buy == null || x.build < x.buy) ? cheapest(x.n, [], true) : null;
+    const w = pol ? pol(x.n) : null, cb = x.build != null ? cheapest(x.n, [], true, pol) : null;
+    const mk = cb && (w === 'make' || x.buy == null || (w !== 'buy' && x.build < x.buy)), c = mk ? cb : null;
     if (!c) { p.buyL.push(x); continue; }
-    p.makeL.push(x);
+    p.makeL.push({...x, build:c.cost});
     for (const [k, v] of Object.entries(c.buys)) p.buys[k] = (p.buys[k] || 0) + v * x.q;
     for (const [k, v] of Object.entries(c.made)) if (k !== x.n) p.made[k] = (p.made[k] || 0) + v * x.q;
     p.fee += c.fee * x.q; p.secs += c.secs * x.q;
