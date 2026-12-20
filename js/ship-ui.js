@@ -13,10 +13,11 @@ function shipState() {
   if (!s.shopOv || typeof s.shopOv !== 'object') s.shopOv = {};
   if (!s.shopQty || typeof s.shopQty !== 'object') s.shopQty = {};
   if (!s.shopDone || typeof s.shopDone !== 'object') s.shopDone = {};
+  if (!s.upg || typeof s.upg !== 'object') s.upg = {};
   if (!state.fits || typeof state.fits !== 'object') state.fits = {};
   return s;
 }
-function curFit() { const s = shipState(), h = hullOf(s.id); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s, env:{au:s.au, thr:s.thr, solarKw:s.solarKw}}; }
+function curFit() { const s = shipState(), h = upHull(hullOf(s.id), s.upg[s.id]); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s, env:{au:s.au, thr:s.thr, solarKw:s.solarKw}}; }
 /* Kurzbeschreibung der Wirkung eines Moduls */
 function modTxt(m) {
   const p = (v, l) => (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' % ' + l, t = [];
@@ -167,13 +168,39 @@ function repairTxt(wear, st) {
 function beltOpts(au) {
   return state.stations.filter(x => SYSINFO[x.id]).map(x => `<optgroup label="${esc(x.name)}">${SYSINFO[x.id].belts.map(b => { const m = Math.round((b.min + b.max) / 2 * 100) / 100; return `<option value="${m}"${Math.abs(m - au) < 1e-9 ? ' selected' : ''}>${esc(b.name)} · ${esc(b.ore)} · ${fmt(b.min)}–${fmt(b.max)} AU (${fmt(solarAt(m))} kW)</option>`; }).join('')}</optgroup>`).join('');
 }
+/* Werft-Upgrades: Stufe je Linie wählen, Wirkung mit dem aktuellen Fitting und Preis der nächsten Stufe */
+function upgCard(h, f, s, env, st) {
+  const h0 = h.base0 || h, u = upgOf(s.upg[h0.id]);
+  const nxt = id => { const v = {...u, [id]: u[id] + 1}, h1 = upHull(h0, v); return {h1, st1: fitStats(h1, f, env, false)}; };
+  const val = (id, H, S) => id === 'cpu' ? `${fmt(H.cpu)} CPU` : id === 'net' ? `${fmt(H.net)} Netz` : id === 'cargo' ? `${fmt(S.cargo)} m³` : `${fmt(S.hull)} / ${fmt(S.armor)}`;
+  let spent = 0;
+  const rows = UPG.lines.map(l => {
+    const lv = u[l.id]; spent += upgSpent(lv);
+    const btn = [0, 1, 2, 3, 4].map(i => `<button class="chip${i === lv ? ' on' : ''}" style="min-height:30px;padding:0 10px" data-act="shUpg" data-id="${l.id}" data-lv="${i}">${i}</button>`).join('');
+    let next = '<span class="g">voll ausgebaut</span>', gain = '–';
+    if (lv < UPG.max) {
+      const {h1, st1} = nxt(l.id), p = upgPrice(lv + 1);
+      if (l.id === 'cargo') { const d = st1.cargo - st.cargo; gain = `+${fmt(d)} m³ <span class="rank">(${money(p / Math.max(1e-9, d))} je m³)</span>`; }
+      else if (l.id === 'hull') gain = `+${fmt(st1.hull - st.hull)} / +${fmt(st1.armor - st.armor)} <span class="rank">(Ø EHP +${fmt(Math.round(st1.ehp - st.ehp))})</span>`;
+      else gain = `+${fmt(l.id === 'cpu' ? h1.cpu - h.cpu : h1.net - h.net)}`;
+      next = `<b>${money(p)}</b> <span class="rank">→ ${val(l.id, h1, st1)}</span>`;
+    }
+    return `<tr><td><b>${esc(l.n)}</b><br><span class="rank">${esc(l.txt)} je Stufe</span></td><td style="white-space:nowrap">${btn}</td><td>${val(l.id, h, st)}</td><td>${next}</td><td>${gain}</td></tr>`;
+  }).join('');
+  const all = UPG.lines.length * upgSpent(UPG.max);
+  return `<div class="card"><b>⬆️ Upgrades an der Werft</b> <span class="rank">${esc(h0.id)} · Stufe je Linie 0 bis ${UPG.max} anklicken (was du eingebaut hast)</span>
+  <table class="mini"><tbody><tr><th>Linie</th><th>Stufe</th><th>Jetzt</th><th>Nächste Stufe</th><th>Bringt (mit deinem Fitting)</th></tr>${rows}</tbody></table>
+  <div class="sub">Preise je Stufe: ${[1, 2, 3, 4].map(i => money(upgPrice(i))).join(' → ')} (jede Stufe ${UPG.factor}× teurer, setzt die vorige voraus). Eine Linie ganz: ${money(upgSpent(UPG.max))}, alle vier: ${money(all)} je Schiff. Eingebaut: <b>${money(spent)}</b>${spent ? `, noch ${money(all - spent)} bis alles voll` : ''}.
+  Aufrüsten geht nur in der Werft, das Upgrade hängt am Schiff: Einpacken oder Zerstörung = weg, Umbau auf ein anderes Schiff geht nicht. Prozente zählen vom Rumpfwert und addieren sich mit Modulboni (z. B. Frachtraumerweiterung), so wie mehrere Module im Spiel. Die eingestellten Stufen rechnen überall in diesem Tab mit (Bilanz, Optimierer, Fracht im Handel). Quelle: Spieldaten ${esc(GAME_VER)}.</div></div>`;
+}
 function renderShip() {
   const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
   /* Maximum mit Pflicht-Batterie: ein Low-Slot ist immer belegt, Rest mit Frachtraumerweiterung II (+50 %) */
-  const maxCargo = h.cargo * (1 + 0.5 * Math.max(0, h.lo - 1));
+  const maxCargo = h.cargo * (1 + (50 * Math.max(0, h.lo - 1) + (h.upCargo || 0)) / 100);
   let o = `<div class="card"><div class="row" style="gap:6px">${HULLS.map(x => `<button class="chip${x.id === h.id ? ' on' : ''}" data-act="shShip" data-id="${esc(x.id)}">${esc(x.id)}<span class="rank"> ${esc(x.role)}</span></button>`).join('')}</div>
-  <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³' + (h.pod ? ` <span class="rank">+ Frachtkiste ${fmt(h.pod)}</span>` : '')], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
+  <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³' + (h.pod ? ` <span class="rank">+ Frachtkiste ${fmt(h.pod)}</span>` : '')], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${fmt(h.cpu)} / ${fmt(h.net)}${h.upg ? ' <span class="rank">mit Upgrades</span>' : ''}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   <div class="sub">Werte laut Spieldaten ${esc(GAME_VER)} (Staffel 2). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (eingerechnet).` : ''}${h.shPct ? ` Deflektor-Bonus des Rumpfs +${fmt(h.shPct)} % (eingerechnet).` : ''}${h.wfPct ? ` Warp-Treibstoff ${h.wfPct > 0 ? '+' : ''}${fmt(h.wfPct)} %${h.wsPct ? `, Warp-Verschleiß ${fmt(h.wsPct)} %` : ''} durch den Rumpf (eingerechnet).` : ''}${h.pod ? ` Frachtkiste: ${fmt(h.pod)} m³ zusätzlicher Laderaum, angehängt, hält 48 Stunden (Rezept im Herstellen-Tab).` : ''}${h.fixed ? ` Fest eingebaut: ${esc(h.fixed)} (Fähigkeit, belegt keinen Slot).` : ''}${h.jump ? ' Mit Sprung-Slot.' : ' Kein Sprung-Slot.'}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
+  o += upgCard(h, f, s, env, st);
   /* Optimierer */
   o += `<div class="card"><b>🤖 Bestes Fitting berechnen</b><div class="sub">Rolle wählen: das Fitting wird sofort berechnet. Präferenzen passen es live an.</div>
   <div class="row" style="gap:6px">${ROLES.map(([k, l, d]) => `<button class="chip${s.role === k ? ' on' : ''}" data-act="shRole" data-id="${k}" title="${esc(d)}">${l}</button>`).join('')}</div>
@@ -249,6 +276,7 @@ function shipClick(a, t) {
   else if (a === 'shRole') { s.role = t.dataset.id; shOptimize(); }
   else if (a === 'shPref') { s.prefs[t.dataset.id] = !s.prefs[t.dataset.id]; if (s.auto && s.role) shOptimize(); }
   else if (a === 'shOpt') shOptimize();
+  else if (a === 'shUpg') { const u = upgOf(s.upg[h.id]); u[t.dataset.id] = +t.dataset.lv; if (UPG.lines.some(l => u[l.id])) s.upg[h.id] = u; else delete s.upg[h.id]; if (s.auto && s.role) shOptimize(); }
   else if (a === 'shStd') { state.fits[h.id] = stdFit(h); s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, jump:f.jump, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shList') ui.sh.list = !ui.sh.list;

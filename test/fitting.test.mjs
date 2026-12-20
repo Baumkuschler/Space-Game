@@ -300,3 +300,18 @@ test('a battery is mandatory: without one the fit is invalid and every optimizer
       if (r.ok) assert.ok(r.stats.bat > 0, `${id} ${role} ${JSON.stringify(P)} ohne Batterie`);
     }
 });
+
+test('Werft-Upgrades (Spieldaten 0.7.3): Preise 1/5/25/125 Mio, CPU +5, Netz/Fracht/Struktur/Ablator +5 % je Stufe', () => {
+  assert.deepEqual([1, 2, 3, 4].map(app.upgPrice), [1e6, 5e6, 25e6, 125e6]);
+  assert.equal(app.upgSpent(4), 156e6);
+  const w = H('Weasel'), u = app.upHull(w, {cpu: 4, net: 2, cargo: 1, hull: 3});
+  assert.equal(u.cpu, 134);                       // Spieldaten: „Der Weasel (114 CPU) hat mit allen vier Stufen 134“
+  close(u.net, 185 * 1.1);
+  assert.equal(app.upHull(w, {}), w);             // ohne Upgrades unverändert
+  const g = H('GX3'), f = fit(g, {lo: ['Batterie I', 'Frachtraumerweiterung II', 'Frachtraumerweiterung II', 'Frachtraumerweiterung II']});
+  close(app.fitStats(g, f).cargo, 7500);
+  close(app.fitStats(app.upHull(g, {cargo: 2}), f).cargo, 3000 * (1 + 1.5 + 0.1));   // addiert mit den Modulboni
+  const s = app.fitStats(app.upHull(w, {hull: 2}), fit(w, {}));
+  close(s.hull, 2000 * 1.1); close(s.armor, 2000 * 1.1);
+  assert.equal(app.upHull(w, {cpu: 9}).cpu, 134);  // höchstens Stufe 4
+});
