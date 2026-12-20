@@ -95,10 +95,12 @@ test('shopPlan buys a finished intermediate when that is cheaper than making it,
   const p = app.shopPlan(rows);
   assert.equal(p.makeL.length, 1);
   assert.equal(p.buys.Plate, 4);            /* 2 Widgets × 2 Plate, bought finished */
-  assert.ok(p.buys.Ore > 0 && p.buys.Ore < 1); /* only Ore for Bolts */
+  assert.equal(p.buys.Ore, 1);              /* one Bolt pass (4 Bolts) needs 1 Ore + 1 Coal */
   assert.equal(p.made.Plate, undefined);
   assert.equal(p.made.Bolt, 2);
-  assert.equal(p.fee, 2 * (100 + 1));
+  assert.equal(p.runs.Bolt, 1);
+  assert.equal(p.extra.Bolt, 2);
+  assert.equal(p.fee, 2 * 100 + 4);
   assert.ok(app.hasRecipe('Plate') && !app.hasRecipe('Ore'));
 });
 
@@ -135,4 +137,17 @@ test('shopPol "buy" buys a whole module when a trader sells it; override "make" 
   const m = app.shopPlan(rows, app.shopPol('buy', {Widget: 'make'}));
   assert.equal(m.makeL.length, 1);
   assert.equal(m.buys.Plate, 2);           /* the parts still follow "buy" */
+});
+
+test('shopPlan adds up all modules and counts whole passes', () => {
+  app.state.prices = {'Plate|a': {buy: 5000}, 'Bolt|a': {buy: 5000}, 'Ore|a': {buy: 1}, 'Coal|a': {buy: 1}};
+  app.state.stations = [{id: 'a', name: 'A', system: 'A'}];
+  const b = app.cheapest('Widget', [], true).cost;
+  const p = app.shopPlan([{n: 'Widget', q: 3, buy: null, build: b}]);
+  /* 3 Widgets: 6 Plate = 3 passes (9 Ore), 3 Bolt = 1 pass (1 Ore, 1 Coal, 1 Bolt left) */
+  assert.deepEqual({...p.runs}, {Widget: 3, Plate: 3, Bolt: 1});
+  assert.deepEqual({...p.buys}, {Ore: 10, Coal: 1});
+  assert.deepEqual({...p.extra}, {Bolt: 1});
+  assert.equal(p.fee, 3 * 100 + 3 * 10 + 4);
+  assert.equal(p.secs, 3 * 60 + 3 * 20 + 8);
 });
