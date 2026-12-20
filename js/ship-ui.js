@@ -11,6 +11,7 @@ function shipState() {
   if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
   if (s.shopMode !== 'buy') s.shopMode = 'cheap';
   if (!s.shopOv || typeof s.shopOv !== 'object') s.shopOv = {};
+  if (!s.shopQty || typeof s.shopQty !== 'object') s.shopQty = {};
   if (!state.fits || typeof state.fits !== 'object') state.fits = {};
   return s;
 }
@@ -48,9 +49,34 @@ function slotSel(h, f, k, i) {
   const run = m && m.kw > 0 && m.use !== 'D' ? `<label class="chk"><input type="checkbox" data-shrun="${key}"${isOn(f, {k:key, m}) ? ' checked' : ''}>läuft</label>` : '';
   return `<div class="slot"><select data-shslot="${k}|${i}">${o}</select>${run}<div class="rank">${m ? esc(modTxt(m)) + (m.kw ? ' · Strom ' + kw(m) : '') : ''}</div></div>`;
 }
+const costRow = (n, q) => { const buy = best(n, ui.hst, 'buy'), c = RECS().some(r => r.out === n) ? cheapest(n, [], true) : null; return {n, q, buy, build: c ? c.cost : null}; };
 function fitCost(f) {
   const cnt = {}; slotList(f).forEach(x => { cnt[x.m.n] = (cnt[x.m.n] || 0) + 1; });
-  return Object.entries(cnt).map(([n, q]) => { const buy = best(n, ui.hst, 'buy'), c = RECS().some(r => r.out === n) ? cheapest(n, [], true) : null; return {n, q, buy, build: c ? c.cost : null}; });
+  return Object.entries(cnt).map(([n, q]) => costRow(n, q));
+}
+/* Module für die Einkaufsliste: Anzahl je Modul frei wählbar (state.ship.shopQty[Schiff][Modul]), Standard = Anzahl im Fitting;
+   weitere Module lassen sich dazunehmen, 0 nimmt eins heraus */
+function shopRows(h, f, s) {
+  const qm = s.shopQty[h.id] || {}, fit = fitCost(f), rows = fit.map(x => ({...x, fitQ: x.q, q: qm[x.n] ?? x.q}));
+  for (const [n, q] of Object.entries(qm)) if (!rows.some(x => x.n === n) && MOD[n]) rows.push({...costRow(n, q), fitQ: 0});
+  return rows;
+}
+/* Einkaufsliste als Text zum Kopieren: was du kaufst (mit Station) und was du in der Fabrik herstellst */
+function shopText(rows) {
+  const s = shipState(), pl = shopPlan(rows, shopPol(s.shopMode, s.shopOv)), L = [];
+  const nm = g => G(g)?.name || g, q = v => fmt(Math.ceil(v - 1e-9));
+  const by = {};
+  for (const x of pl.buyL) (by[buyStation(x.n)?.name || '?'] = by[buyStation(x.n)?.name || '?'] || []).push(`${x.q}× ${x.n}`);
+  for (const [g, v] of Object.entries(pl.buys)) (by[buyStation(g)?.name || 'Preis fehlt'] = by[buyStation(g)?.name || 'Preis fehlt'] || []).push(`${q(v)}× ${nm(g)}`);
+  L.push('EINKAUFEN');
+  for (const [st, xs] of Object.entries(by)) { L.push(st + ':'); xs.forEach(x => L.push('  ' + x)); }
+  const made = Object.entries(pl.made);
+  if (made.length || pl.makeL.length) {
+    L.push('', 'HERSTELLEN in dieser Reihenfolge (Bauzeit ' + fmtT(pl.secs) + ', Gebühren ' + money(pl.fee) + ')');
+    made.forEach(([g, v]) => L.push(`  ${q(v)}× ${nm(g)} (${pl.runs[g]} Durchg.${pl.extra[g] ? ', ' + fmt(pl.extra[g]) + ' übrig' : ''})`));
+    pl.makeL.forEach(x => L.push(`  ${x.q}× ${x.n}`));
+  }
+  return L.join('\n');
 }
 function shopList(rows) {
   const s = shipState(), ov = s.shopOv, pl = shopPlan(rows, shopPol(s.shopMode, ov)), {buyL, makeL} = pl;
@@ -68,17 +94,18 @@ function shopList(rows) {
   const zsum = buyRows.reduce((s, r) => s + (r.sum || 0), 0), rawSum = buyRows.filter(r => !r.rec).reduce((s, r) => s + (r.sum || 0), 0);
   const zw = buyRows.filter(r => r.rec).reduce((s, r) => s + (r.sum || 0), 0);
   const tr = buyRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}${mine(r.g)}</td><td>${r.rec ? '<span class="g">fertig</span>' : 'Rohstoff'}</td><td>${fmt(r.q)}</td><td>${r.st ? esc(r.st.name) : '–'}</td><td>${r.p == null ? '<span class="u">Preis fehlt</span>' : money(r.sum)}</td><td class="rank">${r.mk ? `selbst ${money(r.mk.cost * r.q)}, ${fmtT(r.mk.secs * r.q)} ${sw(r.g, 'make', 'selbst herstellen')}` : ''}</td></tr>`).join('');
-  const trm = madeRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}${mine(r.g)}</td><td>${fmt(r.q)}</td><td>${r.mk ? money(r.mk.cost * r.q) + ' · ' + fmtT(r.mk.secs * r.q) : '–'}</td><td>${r.p == null ? '<span class="rank">nirgends zu kaufen</span>' : `${money(r.p * r.q)} <span class="rank">bei ${esc(r.st ? r.st.name : '?')}${r.mk ? ` (${r.p * r.q >= r.mk.cost * r.q ? '+' : ''}${money(r.p * r.q - r.mk.cost * r.q)})` : ''}</span> ${sw(r.g, 'buy', 'fertig kaufen')}`}</td></tr>`).join('');
+  const runTx = g => pl.runs[g] ? ` <span class="rank">${fmt(pl.runs[g])} Durchg.${pl.extra[g] ? `, ${fmt(pl.extra[g])} übrig` : ''}</span>` : '';
+  const trm = madeRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}${mine(r.g)}</td><td>${fmt(r.q)}${runTx(r.g)}</td><td>${r.mk ? money(r.mk.cost * r.q) + ' · ' + fmtT(r.mk.secs * r.q) : '–'}</td><td>${r.p == null ? '<span class="rank">nirgends zu kaufen</span>' : `${money(r.p * r.q)} <span class="rank">bei ${esc(r.st ? r.st.name : '?')}${r.mk ? ` (${r.p * r.q >= r.mk.cost * r.q ? '+' : ''}${money(r.p * r.q - r.mk.cost * r.q)})` : ''}</span> ${sw(r.g, 'buy', 'fertig kaufen')}`}</td></tr>`).join('');
   const buySum = buyL.reduce((s, x) => s + (x.buy || 0) * x.q, 0);
   const modeBtn = (k, l, d) => `<button class="chip${s.shopMode === k ? ' on' : ''}" data-act="shMode" data-id="${k}" title="${esc(d)}">${l}</button>`;
   const anyOv = Object.keys(ov).length;
-  return `<div class="card" id="sh-list" style="border:2px solid var(--ac)"><div class="row"><b>Einkaufs- & Bauliste</b><button class="d" data-act="shList" style="margin-left:auto">Schließen</button></div>
+  return `<div class="card" id="sh-list" style="border:2px solid var(--ac)"><div class="row"><b>Einkaufs- & Bauliste</b> <span class="rank">für ${rows.map(x => x.q + '× ' + esc(x.n)).join(', ')}</span><button data-act="shCopy" style="margin-left:auto">📋 Liste kopieren</button><button class="d" data-act="shList">Schließen</button></div>
   <div class="row" style="gap:6px">${modeBtn('cheap', '💰 Am günstigsten', 'Je Modul und Zutat das Billigere: fertig kaufen oder selbst herstellen')}${modeBtn('buy', '⏱️ Möglichst fertig kaufen', 'Alles fertig kaufen, was ein Händler anbietet (Module, Steuereinheit, Energieblock, Leiterkabel …). Kostet meist etwas mehr, spart Bauzeit.')}${anyOv ? `<button class="lnk" data-act="shOvReset">Deine ${anyOv} Einzelwahl${anyOv === 1 ? '' : 'en'} zurücksetzen</button>` : ''}</div>
   <div class="sub">${s.shopMode === 'buy' ? 'Alles, was ein Händler fertig verkauft, wird gekauft (ganze Module und Zwischenprodukte wie Steuereinheit, Energieblock, Leiterkabel). Selbst gebaut wird nur, was es nirgends zu kaufen gibt.' : 'Je Modul und je Zutat das Billigere: fertig kaufen oder selbst herstellen. Fertige Zwischenprodukte kosten beim Händler meist etwas mehr als die Rohstoffe, sparen aber Bauzeit.'} Bei jeder Zeile kannst du einzeln umschalten. Preise wie im Tab „Herstellen“; Module wie Bergbaulaser II verkaufen die Händler nicht, die musst du bauen.</div>
   ${buyL.length ? `<b>Module fertig kaufen</b><div>${buyL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">${x.buy == null ? 'Preis fehlt' : money(x.buy * x.q) + ' bei ' + esc(buyStation(x.n)?.name || '?')}</span>${mine(x.n)}${x.build != null ? ' ' + sw(x.n, 'make', 'selbst bauen') : ''}`).join('<br>')}</div><div class="sub">Summe ${money(buySum)}</div>` : ''}
   ${makeL.length ? `<b>Module selbst bauen</b><div>${makeL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">Material ${money(x.build * x.q)}</span>${mine(x.n)}${x.buy != null ? ` ${sw(x.n, 'buy', `fertig kaufen (${money(x.buy * x.q)})`)}` : ' <span class="rank">· nicht zu kaufen</span>'} <button class="lnk" data-act="shMake" data-id="${esc(x.n)}">Kette im Herstellen-Tab</button>`).join('<br>')}</div>
   <div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Einkaufen</th><th>Art</th><th>Menge</th><th>Kaufen bei</th><th>Kosten</th><th>Selbst herstellen wäre</th></tr></thead><tbody>${tr}</tbody></table></div>
-  ${madeRows.length ? `<div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Selbst herstellen</th><th>Menge</th><th>Material · Bauzeit</th><th>Fertig kaufen wäre</th></tr></thead><tbody>${trm}</tbody></table></div>` : ''}
+  ${madeRows.length ? `<div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Selbst herstellen <span class="rank">(in dieser Reihenfolge)</span></th><th>Menge</th><th>Material · Bauzeit</th><th>Fertig kaufen wäre</th></tr></thead><tbody>${trm}</tbody></table></div>` : ''}
   <div class="sub">Rohstoffe ${money(rawSum)} + fertige Zwischenprodukte ${money(zw)} + Gebühren ${money(pl.fee)}${miss.length ? ' <span class="u">(ohne Preis: ' + esc(miss.join(', ')) + ')</span>' : ''} · Bauzeit ${fmtT(pl.secs)}</div>` : ''}
   <div style="margin-top:6px"><b>Gesamt: ${money(buySum + zsum + pl.fee)}</b></div></div>`;
 }
@@ -152,9 +179,11 @@ function renderShip() {
   ${warpCard(h, s, st)}
   ${st.issues.length ? `<div class="card">${st.issues.map(([t, m]) => `<div class="iss ${t}">${t === 'err' ? '✖' : t === 'warn' ? '⚠' : 'ℹ'} ${esc(m)}</div>`).join('')}</div>` : ''}`;
   /* Kosten */
-  const rows = fitCost(f), sb = rows.reduce((a, x) => a + (x.buy || 0) * x.q, 0), smin = rows.reduce((a, x) => a + Math.min(x.buy ?? Infinity, x.build ?? Infinity) * x.q, 0);
-  o += `<div class="card"><b>💰 Kosten der Module</b><table class="mini"><tbody><tr><th>Modul</th><th>Kauf</th><th>Selbstbau</th></tr>${rows.map(x => `<tr><td>${x.q}× ${esc(x.n)}</td><td>${x.buy == null ? '–' : money(x.buy * x.q)}</td><td>${x.build == null ? '<span class="u">kein Rezept</span>' : `<span class="${x.buy != null && x.build < x.buy ? 'g' : ''}">${money(x.build * x.q)}</span>`}</td></tr>`).join('')}</tbody></table>
-  <div class="sub">Alles kaufen: <b>${money(sb)}</b> · günstigste Mischung: <b>${money(smin === Infinity ? sb : smin)}</b> · Schiff: ${money(h.price)}. Preise laut „Markt &amp; Preise“ (beste Station), sonst Wiki-Grundpreis.</div>
+  const all = shopRows(h, f, s), rows = all.filter(x => x.q > 0), sb = rows.reduce((a, x) => a + (x.buy || 0) * x.q, 0), smin = rows.reduce((a, x) => a + Math.min(x.buy ?? Infinity, x.build ?? Infinity) * x.q, 0);
+  const changed = Object.keys(s.shopQty[h.id] || {}).length, others = MODS.filter(m => !all.some(x => x.n === m.n));
+  o += `<div class="card"><b>💰 Kosten der Module</b> <span class="rank">Anzahl frei wählbar: so viele kaufen oder herstellen, wie du willst</span><table class="mini"><tbody><tr><th>Anzahl</th><th>Modul</th><th>Kauf</th><th>Selbstbau</th></tr>${all.map(x => `<tr${x.q > 0 ? '' : ' style="opacity:.5"'}><td><input data-shset="qty" data-id="${esc(x.n)}" type="number" min="0" step="1" inputmode="numeric" style="width:70px" value="${x.q}"> <span class="rank">${x.fitQ ? 'im Fitting ' + x.fitQ : 'zusätzlich'}</span></td><td>${esc(x.n)}</td><td>${x.buy == null ? '–' : money(x.buy * x.q)}</td><td>${x.build == null ? '<span class="u">kein Rezept</span>' : `<span class="${x.buy != null && x.build < x.buy ? 'g' : ''}">${money(x.build * x.q)}</span>`}</td></tr>`).join('')}</tbody></table>
+  <div class="row"><label>Weiteres Modul dazunehmen<select data-shset="qtyAdd"><option value="">Modul wählen…</option>${others.map(m => `<option value="${esc(m.n)}">${esc(m.n)}</option>`).join('')}</select></label>${changed ? '<button class="lnk" data-act="shQtyReset">Anzahl wie im Fitting</button>' : ''}</div>
+  <div class="sub">Alles kaufen: <b>${money(sb)}</b> · günstigste Mischung: <b>${money(smin === Infinity ? sb : smin)}</b> · Schiff: ${money(h.price)}. Preise laut „Markt &amp; Preise“ (beste Station), sonst Wiki-Grundpreis. Die Einkaufs- & Bauliste rechnet mit diesen Anzahlen alle Zutaten zusammen.</div>
   <button class="b" data-act="shList">Einkaufs- & Bauliste berechnen</button></div>${ui.sh.list ? shopList(rows) : ''}</div></div>`;
   o += `<details class="card"><summary><b>🧾 Pre-Flight-Checkliste</b></summary>${PREFLIGHT.map(([i, t, d]) => `<div style="padding:4px 0"><label class="chk"><input type="checkbox">${i} <b>${t}</b></label><div class="rank">${d}</div></div>`).join('')}</details>`;
   /* Modul-Datenbank */
@@ -200,6 +229,8 @@ function shipClick(a, t) {
   else if (a === 'shMode') { s.shopMode = t.dataset.id; s.shopOv = {}; }
   else if (a === 'shOv') { if (t.dataset.to) s.shopOv[t.dataset.id] = t.dataset.to; else delete s.shopOv[t.dataset.id]; }
   else if (a === 'shOvReset') s.shopOv = {};
+  else if (a === 'shQtyReset') delete s.shopQty[h.id];
+  else if (a === 'shCopy') { const txt = shopText(shopRows(h, f, s).filter(x => x.q > 0)); try { navigator.clipboard.writeText(txt).then(() => toast('Einkaufsliste kopiert'), () => toast('Kopieren nicht möglich')); } catch (e) { toast('Kopieren nicht möglich'); } return; }
   else if (a === 'shMake') { ui.target = t.dataset.id; ui.tab = 'make'; try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {} }
   save(); render();
   if (a === 'shList' && ui.sh.list) { const el = document.getElementById('sh-list'); if (el) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
@@ -218,6 +249,10 @@ function shipChange(t) {
   else if (d.shset === 'wAU') { const v = parseNum(t.value); s.wAU = v > 0 ? v : 5; }
   else if (d.shset === 'solarKw') { const v = parseNum(t.value); s.solarKw = v > 0 ? v : null; if (s.auto && s.role) shOptimize(); }
   else if (d.shset === 'slot') ui.sh.slot = t.value;
+  else if (d.shset === 'qty' || d.shset === 'qtyAdd') {
+    const n = d.shset === 'qty' ? d.id : t.value, v = d.shset === 'qty' ? Math.max(0, Math.floor(parseNum(t.value) || 0)) : 1;
+    if (n) { const qm = s.shopQty[h.id] = s.shopQty[h.id] || {}, fq = fitCost(f).find(x => x.n === n)?.q; if ((fq ?? 0) === v) delete qm[n]; else qm[n] = v; if (!Object.keys(qm).length) delete s.shopQty[h.id]; }
+  }
   save(); render();
 }
 /* Modulsuche ohne Fokusverlust */

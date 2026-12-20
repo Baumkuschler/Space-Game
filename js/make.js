@@ -58,7 +58,7 @@ function cheapest(g, seen, top, pol) {
       for (const [k, v] of Object.entries(x.buys)) buys[k] = (buys[k] || 0) + v * i.qty / n;
       for (const [k, v] of Object.entries(x.made)) made[k] = (made[k] || 0) + v * i.qty / n;
     }
-    if (ok && (!m || c / n < m.cost)) { made[g] = 1; m = {cost:c / n, secs:t / n, buys, made, fee:f / n}; }
+    if (ok && (!m || c / n < m.cost)) { made[g] = 1; m = {cost:c / n, secs:t / n, buys, made, fee:f / n, rec:r}; }
   }
   const B = buy != null ? {cost:buy, secs:0, buys:{[g]:1}, made:{}, fee:0} : null, w = pol ? pol(g) : null;
   if (w === 'buy' && B) return B;
@@ -68,18 +68,34 @@ function cheapest(g, seen, top, pol) {
 /* Regel für die Einkaufsliste: je Ware deine Wahl (ov), sonst bei mode 'buy' alles fertig kaufen, was es zu kaufen gibt */
 const shopPol = (mode, ov) => g => (ov && ov[g]) || (mode === 'buy' ? 'buy' : null);
 /* Einkaufs- und Bauplan für eine Liste von Modulen {n, q, buy, build} (siehe fitCost): je Modul fertig kaufen oder bauen,
-   beim Bauen je Zutat kaufen (auch fertige Zwischenprodukte) oder selbst herstellen, was günstiger ist */
+   beim Bauen je Zutat kaufen (auch fertige Zwischenprodukte) oder selbst herstellen, was günstiger ist (oder was pol vorgibt).
+   Alles wird zusammen gerechnet, in ganzen Durchgängen: braucht die Liste 6 Leiterkabel und ein Durchgang liefert 4, sind es
+   2 Durchgänge, 8 Stück und 2 übrig. Ergebnis: buys (einkaufen), made (gebraucht), runs (Durchgänge), extra (übrig), fee, secs */
 function shopPlan(rows, pol) {
-  const p = {buyL:[], makeL:[], buys:{}, made:{}, fee:0, secs:0};
+  const p = {buyL:[], makeL:[], buys:{}, made:{}, runs:{}, extra:{}, fee:0, secs:0}, need = {}, rec = {};
   for (const x of rows) {
     const w = pol ? pol(x.n) : null, cb = x.build != null ? cheapest(x.n, [], true, pol) : null;
-    const mk = cb && (w === 'make' || x.buy == null || (w !== 'buy' && x.build < x.buy)), c = mk ? cb : null;
-    if (!c) { p.buyL.push(x); continue; }
-    p.makeL.push({...x, build:c.cost});
-    for (const [k, v] of Object.entries(c.buys)) p.buys[k] = (p.buys[k] || 0) + v * x.q;
-    for (const [k, v] of Object.entries(c.made)) if (k !== x.n) p.made[k] = (p.made[k] || 0) + v * x.q;
-    p.fee += c.fee * x.q; p.secs += c.secs * x.q;
+    const mk = cb && (w === 'make' || x.buy == null || (w !== 'buy' && x.build < x.buy));
+    if (!mk) { p.buyL.push(x); continue; }
+    p.makeL.push({...x, build:cb.cost}); rec[x.n] = cb.rec; need[x.n] = (need[x.n] || 0) + x.q;
   }
+  /* Entscheidung je Zutat wie in cheapest(): selbst herstellen (mit welchem Rezept) oder kaufen */
+  const how = g => { if (!(g in rec)) { const c = cheapest(g, [], false, pol); rec[g] = c && c.made[g] ? c.rec : null; } return rec[g]; };
+  /* Reihenfolge: jede Ware erst, wenn alle Waren, die sie brauchen, fertig gezählt sind */
+  const order = [], seen = new Set();
+  const visit = (g, path) => { if (seen.has(g) || path.includes(g)) return; const r = how(g); if (r) for (const i of r.ing) visit(i.good, [...path, g]); seen.add(g); order.push(g); };
+  for (const g of Object.keys(need)) visit(g, []);
+  for (const g of order.reverse()) {
+    const q = need[g] || 0, r = rec[g];
+    if (q <= 1e-9) continue;
+    if (!r) { p.buys[g] = (p.buys[g] || 0) + q; continue; }
+    const n = outPerPass(r), runs = Math.ceil(q / n - 1e-9);
+    if (!p.makeL.some(x => x.n === g)) p.made[g] = q;
+    p.runs[g] = runs; if (runs * n - q > 1e-9) p.extra[g] = runs * n - q;
+    p.fee += runs * (r.fee || 0); p.secs += runs * r.secs;
+    for (const i of r.ing) need[i.good] = (need[i.good] || 0) + runs * i.qty;
+  }
+  p.made = Object.fromEntries(Object.entries(p.made).reverse()); /* in Herstellreihenfolge: Vorprodukte zuerst */
   return p;
 }
 /* Station mit dem niedrigsten Kaufpreis für g (bei ui.hst ≠ '*' die gewählte) */
