@@ -190,14 +190,16 @@ function fitStats(h, f, au = 1, full = true) {
   const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * (1 + (sum('minePct') + (h.yieldPct || 0)) / 100);
   const lst = Math.max(0, ...lasers.map(x => x.m.lst));
   const solarN = sl.filter(x => x.m.solar).length;
-  const errs = !drive || !har || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
+  const errs = !drive || !har || !bat || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
   if (full) {
   if (!drive) issues.push(['err', 'Kein Antrieb eingebaut.']);
   if (!har) issues.push(['err', 'Kein Kabelbaum eingebaut.']);
+  /* Spiel 0.7.2: „Ablegen geht nicht: keine Batterie eingebaut.“ Ohne Batterie kein Start */
+  if (!bat) issues.push(['err', 'Keine Batterie eingebaut: Ablegen geht im Spiel nicht. Mindestens eine Batterie (Low-Slot) einbauen.']);
   if (cpu > h.cpu) issues.push(['err', `CPU überlastet: ${fmt(cpu)} von ${fmt(h.cpu)}.`]);
   if (net > h.net) issues.push(['err', `Netz überlastet: ${fmt(net)} von ${fmt(h.net)}.`]);
   if (har && harLoad > harCap + 1e-9) issues.push(['err', `Kabelbaum überlastet: ${fmt(harLoad)} kW von ${fmt(harCap)} kW Durchsatz.`]);
-  if (netS < 0) issues.push([bat ? 'warn' : 'err', bat ? `Im Stand fehlen ${fmt(-netS)} kW: Batterie leer nach ${fmtT(runOf(netS))}, dann BLACKOUT.` : `Im Stand fehlen ${fmt(-netS)} kW und es ist keine Batterie eingebaut: sofort BLACKOUT, sobald der Antrieb aus ist.`]);
+  if (netS < 0 && bat) issues.push(['warn', `Im Stand fehlen ${fmt(-netS)} kW: Batterie leer nach ${fmtT(runOf(netS))}, dann BLACKOUT.`]);
   if (netT < 0) issues.push(['warn', `Auch unter Schub fehlen ${fmt(-netT)} kW: Batterie leer nach ${fmtT(runOf(netT))}.`]);
   if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
@@ -229,9 +231,9 @@ function fitScore(h, f, role, P, au, costs, lam) {
   const s = fitStats(h, f, au, false); let v = 0;
   v += Math.max(0, s.cpu - h.cpu) / h.cpu + Math.max(0, s.net - h.net) / h.net + (s.harCap ? Math.max(0, s.harLoad - s.harCap) / s.harCap : 1);
   if (!f.drive) v += 1;
-  if (P.autark || role === 'allround') { if (!s.solarN) v += 1; if (!s.bat) v += 1; if (s.netS < 0) v += -s.netS / 100; }
+  if (!s.bat) v += 1;   /* Pflicht: ohne Batterie kann man im Spiel nicht ablegen */
+  if (P.autark || role === 'allround') { if (!s.solarN) v += 1; if (s.netS < 0) v += -s.netS / 100; }
   if (P.smelt && !s.smelt) v += 1;
-  if (s.netS < 0 && !s.bat) v += 1;
   if (P.stable) v += Math.max(0, -s.netAllS) / 100 + Math.max(0, -s.netAllT) / 100 + (s.harCap ? Math.max(0, s.harAll - s.harCap) / s.harCap : 0);
   if (role === 'bergbau') { if (!s.mine) v += 1; else if (s.runS / 60 < s.fillMin) v += Math.min(1, (s.fillMin - s.runS / 60) / s.fillMin); }
   if (role === 'kampf') { if (!s.dps) v += 1; if (s.runT < 120) v += (120 - s.runT) / 120; }
