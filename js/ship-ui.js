@@ -169,7 +169,8 @@ function beltOpts(au) {
 }
 function renderShip() {
   const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
-  const maxCargo = h.cargo * (1 + 0.5 * h.lo);
+  /* Maximum mit Pflicht-Batterie: ein Low-Slot ist immer belegt, Rest mit Frachtraumerweiterung II (+50 %) */
+  const maxCargo = h.cargo * (1 + 0.5 * Math.max(0, h.lo - 1));
   let o = `<div class="card"><div class="row" style="gap:6px">${HULLS.map(x => `<button class="chip${x.id === h.id ? ' on' : ''}" data-act="shShip" data-id="${esc(x.id)}">${esc(x.id)}<span class="rank"> ${esc(x.role)}</span></button>`).join('')}</div>
   <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³' + (h.pod ? ` <span class="rank">+ Frachtkiste ${fmt(h.pod)}</span>` : '')], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${h.cpu} / ${h.net}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   <div class="sub">Werte laut Spieldaten ${esc(GAME_VER)} (Staffel 2). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (eingerechnet).` : ''}${h.shPct ? ` Deflektor-Bonus des Rumpfs +${fmt(h.shPct)} % (eingerechnet).` : ''}${h.wfPct ? ` Warp-Treibstoff ${h.wfPct > 0 ? '+' : ''}${fmt(h.wfPct)} %${h.wsPct ? `, Warp-Verschleiß ${fmt(h.wsPct)} %` : ''} durch den Rumpf (eingerechnet).` : ''}${h.pod ? ` Frachtkiste: ${fmt(h.pod)} m³ zusätzlicher Laderaum, angehängt, hält 48 Stunden (Rezept im Herstellen-Tab).` : ''}${h.fixed ? ` Fest eingebaut: ${esc(h.fixed)} (Fähigkeit, belegt keinen Slot).` : ''}${h.jump ? ' Mit Sprung-Slot.' : ' Kein Sprung-Slot.'}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
@@ -185,7 +186,7 @@ function renderShip() {
     + `<div class="card"><b>Kern</b> <span class="rank">Antrieb S · Kabelbaum ${h.harness}${h.jump ? ' · Sprung' : ''}</span>${slotSel(h, f, 'drive', 0)}${h.jump ? slotSel(h, f, 'jump', 0) : ''}${slotSel(h, f, 'har', 0)}</div></div>`;
   /* Live-Bilanz */
   o += `<div><h2>Live-Bilanz ${st.ok ? '<span class="g">✔ gültig</span>' : '<span class="r">✖ ungültig</span>'}</h2><div class="card">
-  ${bar('CPU', st.cpu, h.cpu)}${bar('Netz', st.net, h.net)}${bar('Kabelbaum', st.harLoad, st.harCap, ' kW', ` <span class="rank">(inkl. ${fmt(st.loss * 100)} % Verlust)</span>`)}${bar('Fracht', st.cargo, maxCargo, ' m³', ' <span class="rank">(vom Maximum)</span>')}
+  ${bar('CPU', st.cpu, h.cpu)}${bar('Netz', st.net, h.net)}${bar('Kabelbaum', st.harLoad, st.harCap, ' kW', ` <span class="rank">(inkl. ${fmt(st.loss * 100)} % Verlust)</span>`)}${bar('Fracht', st.cargo, maxCargo, ' m³', ' <span class="rank">(vom Maximum mit Pflicht-Batterie)</span>')}
   <div class="sub">Kabelbaum: (Grundlast ${h.base} kW + laufende Verbraucher) × (1 + Verlust) muss in den Durchsatz passen.</div></div>
   <div class="card"><b>⚡ Strombilanz</b>
   <div class="row"><label>Schub ${Math.round(st.thr * 100)} %<input type="range" min="0" max="100" step="5" data-shset="thr" value="${Math.round(st.thr * 100)}" style="min-height:auto;width:150px;padding:0"></label>
