@@ -5,7 +5,7 @@
    best = Station mit dem höchsten Gesamterlös (alles an einem Ort), mix = jede Ware an ihrer besten Station. */
 function valueInv(inv) {
   const goods = Object.keys(inv || {}).filter(g => inv[g] > 0 && G(g)).sort((a, b) => G(a).name.localeCompare(G(b).name, 'de'));
-  const sts = state.stations.map(s => ({id: s.id, name: s.name, total: 0, est: 0, missing: 0}));
+  const sts = useSt().map(s => ({id: s.id, name: s.name, total: 0, est: 0, missing: 0}));
   const items = goods.map(g => {
     const q = inv[g], per = {};
     for (const s of sts) {
@@ -76,7 +76,7 @@ function valResults() {
   const V = valueInv(state.inv || {});
   if (!V.items.length) return '';
   const L = sellLoss(), pct = L >= 1 ? null : Math.round(L * 100), nm = g => esc(G(g)?.name || g), sp = sellPct();
-  const A = state.stations.map(s => ({s, ...valAt(V, s.id, L)})).sort((a, b) => b.batch - a.batch);
+  const A = useSt().map(s => ({s, ...valAt(V, s.id, L)})).sort((a, b) => b.batch - a.batch);
   /* ohne eigene Preise rechnen alle Systeme gleich: dann nur eine Zeile */
   const rk = a => [a.now, a.batch, a.once].map(Math.round).join('|'), same = A.length > 1 && A.every(a => rk(a) === rk(A[0])), AV = same ? [A[0]] : A;
   if (same) ui.valSt = A[0].s.id;

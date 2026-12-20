@@ -101,7 +101,7 @@ function shopPlan(rows, pol) {
 /* Station mit dem niedrigsten Kaufpreis für g (bei ui.hst ≠ '*' die gewählte) */
 function buyStation(g) {
   let b = null;
-  for (const s of state.stations) { if (ui.hst !== '*' && s.id !== ui.hst) continue; const v = price(g, s.id, 'buy'); if (num(v) && (!b || v < b.p)) b = {p:v, s}; }
+  for (const s of useSt()) { if (ui.hst !== '*' && s.id !== ui.hst) continue; const v = price(g, s.id, 'buy'); if (num(v) && (!b || v < b.p)) b = {p:v, s}; }
   return b && b.s;
 }
 /* Ware hat ein einfaches Rezept, lässt sich also selbst herstellen (Zwischenprodukt), sonst Rohstoff */

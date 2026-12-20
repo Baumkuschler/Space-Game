@@ -77,3 +77,18 @@ test('ships as goods: packed volume and mass, a buy order for a GX3 in tau is se
   const c = app.buyCost('GX3', app.price('GX3', 'eri40', 'buy'), 1, 'eri40');
   assert.ok(Math.abs(o.v - Math.round(2000000 * 0.98 - c - 2 * app.jumpCost())) <= 1);
 });
+
+test('PvP switch: epsilon Eridani and Luytens Stern drop out of routes, round trips, orders and selling', () => {
+  app.state = app.defaults(); app.state.settings.cargo = 7500;
+  const pvp = r => ['epseri', 'luy'].includes(r.a.id) || ['epseri', 'luy'].includes(r.b.id);
+  assert.ok(app.tradeRows().some(pvp));
+  app.state.settings.noPvp = true;
+  assert.ok(!app.tradeRows().some(pvp));
+  assert.ok(!app.roundTrips(app.tradeRows()).some(pvp));
+  assert.equal(app.jumps('tau', 'pro'), 2);
+  assert.equal(app.jumps('tau', 'epseri'), null);
+  const R = app.ordCalc({k: 'bietet', st: 'tau', g: 'Eisen', p: 150, q: 10});
+  assert.ok(!R.opts.some(x => x.l.includes('epsilon')));
+  assert.ok(!app.valueInv({Eisen: 100}).stations.some(s => s.id === 'epseri'));
+  assert.equal(app.best('Eisen', '*', 'sell'), app.price('Eisen', 'pro', 'sell'));   // ohne PvP: Procyon (+35,2 %) statt epsilon Eridani (+82,8 %)
+});

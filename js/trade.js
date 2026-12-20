@@ -7,7 +7,18 @@
 const massT = (g, n) => typeof CAT_MASS !== 'undefined' && CAT_MASS[g] != null ? CAT_MASS[g] * n / 1000 : null;
 const massTxt = (g, n) => { const t = massT(g, n); return t == null ? '' : ` · ${fmt(t >= 100 ? Math.round(t) : Math.round(t * 10) / 10)} t`; };
 const homeSt = () => S('tau') ? 'tau' : state.stations[0]?.id;
-const jumps = (a, b) => a === b ? 0 : (typeof JUMPS !== 'undefined' && JUMPS[a] && JUMPS[a][b] != null ? JUMPS[a][b] : null);
+const jumps = (a, b) => a === b ? 0 : typeof JUMPS === 'undefined' || !JUMPS[a] || JUMPS[a][b] == null ? null : noPvp() ? safeJumps(a, b) : JUMPS[a][b];
+/* kürzester Weg über die Tore, ohne durch ein PvP-System zu fliegen (null = nur über PvP erreichbar) */
+function safeJumps(a, b) {
+  if (isPvp(a) || isPvp(b)) return null;
+  const d = {[a]: 0}, q = [a];
+  while (q.length) {
+    const u = q.shift();
+    if (u === b) return d[u];
+    for (const [v, j] of Object.entries(JUMPS[u] || {})) if (j === 1 && d[v] == null && !isPvp(v)) { d[v] = d[u] + 1; q.push(v); }
+  }
+  return null;
+}
 function jumpCostAuto() {
   const st = homeSt(), bp = g => price(g, st, 'buy') ?? (REF[g] ? REF[g] * buyPct() / 100 : 0);
   const tank = bp('Sprungtank, gefüllt'), jw = (typeof MOD !== 'undefined' && MOD['Sprungantrieb I']?.jw) || 10;
@@ -22,8 +33,9 @@ const tripCost = (a, b, round = state.settings.round) => (jumps(a, b) || 0) * ju
 /* ---- Handel ---- */
 function tradeRows() {
   const out = [], c = Number(state.settings.cargo) || 0;
-  for (const g of state.goods) for (const a of state.stations) for (const b of state.stations) {
-    if (a.id === b.id) continue;
+  const sts = useSt();
+  for (const g of state.goods) for (const a of sts) for (const b of sts) {
+    if (a.id === b.id || (noPvp() && jumps(a.id, b.id) == null && JUMPS[a.id] && JUMPS[a.id][b.id] != null)) continue;
     const bu = price(g.id, a.id, "buy"), se = price(g.id, b.id, "sell");
     if (bu == null || se == null) continue;
     const cap = g.vol > 0 ? Math.floor(c / g.vol) : 0, Q = tradeQty(g.id, bu, se, cap, b.id, a.id), t = travel(a.id, b.id), old = isOld(g.id, a.id) || isOld(g.id, b.id);
@@ -60,6 +72,7 @@ function renderTrade() {
     <label>Mindestmarge (%)<input data-f="min" inputmode="decimal" value="${f.min ? String(f.min).replace(".", ",") : ""}" placeholder="0"></label>
     <label>Frachtraum (m³)<input data-set="cargo" inputmode="decimal" value="${state.settings.cargo}"></label><label>Schiff<select data-ship><option value="">Preset…</option>${fitCargoOpt()}${SHIPS.map(([n, c]) => `<option value="${c}">${n} (${c} m³)</option>`).join('')}</select></label><label class="chk"><input type="checkbox" data-round${state.settings.round ? ' checked' : ''}>Rückfahrt einrechnen</label><label title="Ein gefüllter Sprungtank plus Reparatur des Sprung-Sockets. Leer lassen = aus den Preisen gerechnet.">Kosten je Sprung (Cr)<input data-set="jumpCost" inputmode="decimal" value="${num(state.settings.jumpCost) ? state.settings.jumpCost : ''}" placeholder="${fmt(Math.round(jumpCostAuto().v))}"></label>
     <label class="chk"><input type="checkbox" data-f="pos"${f.pos ? ' checked' : ''}>Nur Routen mit Gewinn</label>
+    <label class="chk" title="PvP-Systeme: ${STATIONS.filter(s => isPvp(s.id)).map(s => esc(s.name)).join(', ')}. Gilt im ganzen Rechner (Handel, Rundreisen, Marktaufträge, Verkaufen, beste Preise).">${pvpBox()}PvP-Gebiete meiden</label>
   </div><div class="sub">${fmt(rows.length)} von ${fmt(all.length)} Routen. Beste Menge = so viel einladen bringt den meisten Gewinn: beim Kaufen steigt der Preis, beim Verkaufen fällt er (gemessene Marktformel). Höchstens laden = bis zu dieser Menge bleibt die Ware im Plus (ohne Sprungkosten). Gewinn/Fahrt zieht die Sprünge ab: ${jumpNote()}. Ohne eigene Preise gelten die Aufschläge je System aus den Spieldaten (z. B. Eisen in epsilon Eridani +82,8 %); Waren, die eine Station nur ankauft, kann man dort nicht kaufen. Verpackte Schiffe kosten in jedem System gleich viel (kein Aufschlag), beim Händler lohnt ihr Transport also nie; dafür den Marktauftrag prüfen.</div>${travelFold()}</div>` + roundCard(all, f) + ordCard() + (rows.length ? tbl(cols, rows, "trade") : tradeEmpty(all, f));
 }
 function tradeEmpty(all, f) {
@@ -101,8 +114,8 @@ function legFill(rows) {
 function roundTrips(all) {
   const by = {};
   for (const r of all) (by[r.a.id + '|' + r.b.id] ||= []).push(r);
-  const out = [];
-  state.stations.forEach((a, i) => state.stations.slice(i + 1).forEach(b => {
+  const out = [], sts = useSt();
+  sts.forEach((a, i) => sts.slice(i + 1).forEach(b => {
     const j = jumps(a.id, b.id); if (!j) return;
     const hin = legFill(by[a.id + '|' + b.id] || []), back = legFill(by[b.id + '|' + a.id] || []);
     if (!hin.pick.length && !back.pick.length) return;
@@ -142,7 +155,7 @@ function ordCalc(o) {
   const b0 = price(g, st, 'buy'), s0 = price(g, st, 'sell');
   const buyHere = b0 != null ? buyCost(g, b0, q, st) : null, sellHere = s0 != null ? sellRev(g, s0, q, st) : null;
   const res = {q, V, b0, s0, opts: [], band: null};
-  const others = state.stations.filter(x => x.id !== st && jumps(x.id, st) != null);
+  const others = useSt().filter(x => x.id !== st && jumps(x.id, st) != null);
   if (k === 'sucht') {
     const get = V * (1 - ordTax());
     res.get = get; res.cost = V * ordTax();
@@ -217,3 +230,6 @@ function ordCard() {
     ${body}
     <div class="sub">Gebühren laut Spieldaten: ${fmt(ORD.fee * 100)} % vom Auftragswert. ${fmt(Math.round(ORD.fee * ORD.place * 1000) / 10)} % Maklergebühr zahlt, wer einstellt (mind. ${fmt(ORD.minFee)} Cr, auch wenn niemand liefert), ${fmt(Math.round(ordTax() * 1000) / 10)} % Umsatzsteuer zahlt, wer die Ware gibt. Wer einen Verkaufsauftrag bedient, zahlt nichts extra. Aufträge laufen ${fmt(ORD.hours / 24)} Tage, höchstens ${fmt(ORD.maxOpen)} offene je System. „Woanders“ rechnet Hin- und Rückflug mit ${money(jumpCost())} je Sprung.</div></details>`;
 }
+
+/* Schalter „PvP-Gebiete meiden“ (auch oben in der Kopfzeile) */
+const pvpBox = () => `<input type="checkbox" data-pvp${noPvp() ? ' checked' : ''}>`;

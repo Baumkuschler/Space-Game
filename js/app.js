@@ -62,6 +62,10 @@ function render(skip) {
 }
 /* Kopfzeile: wie viele Preise sind echt eingetragen, wie viele geschätzt */
 function statusLine() {
+  return pvpPill() + statusPrices();
+}
+const pvpPill = () => `<label class="pill${noPvp() ? ' ok' : ''}" title="PvP-Systeme (${STATIONS.filter(s => isPvp(s.id)).map(s => s.name).join(', ')}) aus Handel, Rundreisen, Marktaufträgen, Verkaufen und besten Preisen herausnehmen">${pvpBox()} PvP meiden</label>`;
+function statusPrices() {
   const n = ownCount(), tot = state.goods.length * state.stations.length, sp = sellPct();
   const newest = Math.max(0, ...Object.values(state.prices).map(p => p.ts || 0));
   return n ? `<span class="pill ok">💾 ${fmt(n)} eigene Preise</span><span class="pill">zuletzt ${age(newest)}</span><span class="pill" title="Ohne eigenen Eintrag: Verkauf = ${fmt(sp.pct)} % vom Wiki-Grundpreis (${sp.src})">${fmt(tot - n)} geschätzt</span>`
@@ -195,6 +199,7 @@ document.addEventListener("change", e => {
   if (d.loc !== undefined) { ui.loc = t.value; try { localStorage.setItem('sg_loc', ui.loc); } catch (e) {} render(); return; }
   if (d.mine !== undefined) { const v = parseNum(t.value), k = d.mine === 'rate' ? 'mineRate' : 'mineCargo'; if (v > 0) state.settings[k] = v; else delete state.settings[k]; save(); render(); return; }
   if (d.ord !== undefined) { ordEdit(t); return; }
+  if (d.pvp !== undefined) { if (t.checked) state.settings.noPvp = true; else delete state.settings.noPvp; save(); render(); toast(t.checked ? 'PvP-Gebiete werden gemieden.' : 'PvP-Gebiete sind wieder dabei.'); return; }
   if (d.mk !== undefined) { ui.mk[d.mk] = d.mk === 'maxIng' ? +t.value : t.value; render(); return; }
   if (d.pf !== undefined) { ui.pf[d.pf] = t.type === 'checkbox' ? t.checked : t.value; render(); return; }
   if (d.rtier !== undefined) { const r = state.recipes.find(x => x.id === d.rtier); if (r) { r.tier = +t.value || undefined; save(); } render(); return; }

@@ -19,9 +19,15 @@ const withMk = (v, g, s) => v == null ? null : Math.round(v * mk(g, s) * 100) / 
 /* Händler verkauft die Ware hier nicht (nur Ankauf, Spieldaten NOBUY) */
 const noBuy = (g, s) => typeof NOBUY !== 'undefined' && !!NOBUY[s] && NOBUY[s].has(g);
 const price = (g, s, f) => { const p = state.prices[g + "|" + s]; return p && num(p[f]) && p[f] > 0 ? p[f] : f === "buy" && noBuy(g, s) ? null : withMk(f === "sell" ? sellEst(g) : buyEst(g), g, s); };
+/* PvP-Gebiete meiden (Einstellung settings.noPvp): Stationen in PvP-Systemen fallen aus allen Vergleichen und Routen,
+   Sprünge zählen nur über sichere Systeme */
+const noPvp = () => !!(state.settings && state.settings.noPvp);
+const isPvp = s => typeof SYSINFO !== 'undefined' && !!(SYSINFO[s] && SYSINFO[s].pvp);
+const okSt = s => !noPvp() || !isPvp(s);
+const useSt = () => state.stations.filter(x => okSt(x.id));
 function best(g, st, f) {
   if (st !== "*") return price(g, st, f);
-  const v = state.stations.map(s => price(g, s.id, f)).filter(num);
+  const v = useSt().map(s => price(g, s.id, f)).filter(num);
   return v.length ? (f === "buy" ? Math.min(...v) : Math.max(...v)) : null;
 }
 function travel(a, b) { const t = state.settings.travel; const v = t[a + "|" + b] ?? t[b + "|" + a]; return num(v) && v > 0 ? v : null; }
