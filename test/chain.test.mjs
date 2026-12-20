@@ -85,3 +85,29 @@ test('real data: parseData builds goods with categories and unique recipe ids', 
   assert.equal(cat['Treibstoff (CO/O₂)'], 'Treibstoff');
   for (const r of recipes) for (const i of r.ing) assert.ok(i.qty > 0 && cat[i.good], `${r.label}: ${i.good}`);
 });
+
+test('shopPlan buys a finished intermediate when that is cheaper than making it, and lists it separately', () => {
+  app.state.prices = {'Widget|a': {buy: 1000}, 'Plate|a': {buy: 5}, 'Ore|a': {buy: 100}, 'Coal|a': {buy: 10}};
+  app.state.stations = [{id: 'a', name: 'A', system: 'A'}];
+  const rows = [{n: 'Widget', q: 2, buy: 1000, build: null}];
+  rows[0].build = app.cheapest('Widget', [], true).cost;
+  assert.ok(rows[0].build < rows[0].buy);
+  const p = app.shopPlan(rows);
+  assert.equal(p.makeL.length, 1);
+  assert.equal(p.buys.Plate, 4);            /* 2 Widgets × 2 Plate, bought finished */
+  assert.ok(p.buys.Ore > 0 && p.buys.Ore < 1); /* only Ore for Bolts */
+  assert.equal(p.made.Plate, undefined);
+  assert.equal(p.made.Bolt, 2);
+  assert.equal(p.fee, 2 * (100 + 1));
+  assert.ok(app.hasRecipe('Plate') && !app.hasRecipe('Ore'));
+});
+
+test('shopPlan makes the intermediate when buying it costs more', () => {
+  app.state.prices = {'Plate|a': {buy: 5000}, 'Bolt|a': {buy: 5000}, 'Ore|a': {buy: 1}, 'Coal|a': {buy: 1}};
+  app.state.stations = [{id: 'a', name: 'A', system: 'A'}];
+  const rows = [{n: 'Widget', q: 1, buy: 100000, build: app.cheapest('Widget', [], true).cost}];
+  const p = app.shopPlan(rows);
+  assert.equal(p.buys.Plate, undefined);
+  assert.deepEqual({...p.made}, {Plate: 2, Bolt: 1});
+  assert.equal(p.buyL.length, 0);
+});

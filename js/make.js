@@ -40,24 +40,49 @@ function valueOf(raw, f) {
   for (const [g, q] of Object.entries(raw)) { const p = best(g, ui.hst, f); if (p == null) miss.push(G(g)?.name || g); else s += q * p; }
   return {s, miss};
 }
-/* Günstigste Beschaffung je Stück: pro Zutat entweder kaufen oder herstellen (rekursiv) */
+/* Günstigste Beschaffung je Stück: pro Zutat entweder kaufen oder herstellen (rekursiv).
+   Ergebnis je Stück: cost, secs, buys (Waren, die du kaufst: Rohstoffe UND fertige Zwischenprodukte),
+   made (Waren, die du selbst herstellst, inkl. der Ware selbst) und fee (Gebühren aller Herstellschritte) */
 function cheapest(g, seen, top) {
   const buy = top ? null : best(g, ui.hst, 'buy');
   let m = null;
   if (!seen.includes(g)) for (const r of RECS()) {
     const n = r.out === g && !r.outs ? outPerPass(r) : 0;
     if (n < 1) continue;
-    let c = r.fee || 0, t = r.secs, ok = true; const buys = {};
+    let c = r.fee || 0, t = r.secs, f = r.fee || 0, ok = true; const buys = {}, made = {};
     for (const i of r.ing) {
       const x = cheapest(i.good, [...seen, g], false);
       if (!x) { ok = false; break; }
-      c += i.qty * x.cost; t += i.qty * x.secs;
+      c += i.qty * x.cost; t += i.qty * x.secs; f += i.qty * x.fee;
       for (const [k, v] of Object.entries(x.buys)) buys[k] = (buys[k] || 0) + v * i.qty / n;
+      for (const [k, v] of Object.entries(x.made)) made[k] = (made[k] || 0) + v * i.qty / n;
     }
-    if (ok && (!m || c / n < m.cost)) m = {cost:c / n, secs:t / n, buys};
+    if (ok && (!m || c / n < m.cost)) { made[g] = 1; m = {cost:c / n, secs:t / n, buys, made, fee:f / n}; }
   }
-  return buy != null && (!m || buy <= m.cost) ? {cost:buy, secs:0, buys:{[g]:1}} : m;
+  return buy != null && (!m || buy <= m.cost) ? {cost:buy, secs:0, buys:{[g]:1}, made:{}, fee:0} : m;
 }
+/* Einkaufs- und Bauplan für eine Liste von Modulen {n, q, buy, build} (siehe fitCost): je Modul fertig kaufen oder bauen,
+   beim Bauen je Zutat kaufen (auch fertige Zwischenprodukte) oder selbst herstellen, was günstiger ist */
+function shopPlan(rows) {
+  const p = {buyL:[], makeL:[], buys:{}, made:{}, fee:0, secs:0};
+  for (const x of rows) {
+    const c = x.build != null && (x.buy == null || x.build < x.buy) ? cheapest(x.n, [], true) : null;
+    if (!c) { p.buyL.push(x); continue; }
+    p.makeL.push(x);
+    for (const [k, v] of Object.entries(c.buys)) p.buys[k] = (p.buys[k] || 0) + v * x.q;
+    for (const [k, v] of Object.entries(c.made)) if (k !== x.n) p.made[k] = (p.made[k] || 0) + v * x.q;
+    p.fee += c.fee * x.q; p.secs += c.secs * x.q;
+  }
+  return p;
+}
+/* Station mit dem niedrigsten Kaufpreis für g (bei ui.hst ≠ '*' die gewählte) */
+function buyStation(g) {
+  let b = null;
+  for (const s of state.stations) { if (ui.hst !== '*' && s.id !== ui.hst) continue; const v = price(g, s.id, 'buy'); if (num(v) && (!b || v < b.p)) b = {p:v, s}; }
+  return b && b.s;
+}
+/* Ware hat ein einfaches Rezept, lässt sich also selbst herstellen (Zwischenprodukt), sonst Rohstoff */
+const hasRecipe = g => RECS().some(r => r.out === g && !r.outs && outPerPass(r) >= 1);
 function analysisRows(T) {
   const st = ui.hst, a = expand(T, 1, [], newAcc()), rows = [];
   const sellT = best(T, st, 'sell'), nameT = G(T).name, missT = sellT == null ? [nameT] : [];
