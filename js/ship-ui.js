@@ -9,6 +9,8 @@ function shipState() {
   if (!HULLS.some(h => h.id === s.id)) s.id = 'Weasel';
   if (!(s.au > 0)) s.au = 1;
   if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
+  if (s.shopMode !== 'buy') s.shopMode = 'cheap';
+  if (!s.shopOv || typeof s.shopOv !== 'object') s.shopOv = {};
   if (!state.fits || typeof state.fits !== 'object') state.fits = {};
   return s;
 }
@@ -51,23 +53,32 @@ function fitCost(f) {
   return Object.entries(cnt).map(([n, q]) => { const buy = best(n, ui.hst, 'buy'), c = RECS().some(r => r.out === n) ? cheapest(n, [], true) : null; return {n, q, buy, build: c ? c.cost : null}; });
 }
 function shopList(rows) {
-  const pl = shopPlan(rows), {buyL, makeL} = pl;
+  const s = shipState(), ov = s.shopOv, pl = shopPlan(rows, shopPol(s.shopMode, ov)), {buyL, makeL} = pl;
+  const sw = (g, to, l) => `<button class="lnk" data-act="shOv" data-id="${esc(g)}" data-to="${to}">${l}</button>`;
+  const mine = g => ov[g] ? ` <span class="rank">(deine Wahl${sw(g, '', ', zurücksetzen')})</span>` : '';
   const buyRows = Object.entries(pl.buys).map(([g, q]) => {
     const p = best(g, ui.hst, 'buy'), st = buyStation(g), rec = hasRecipe(g), mk = rec ? cheapest(g, [], true) : null;
     return {g, q, p, st, rec, mk, sum: p == null ? null : p * q};
   }).sort((x, y) => (y.rec - x.rec) || (y.sum ?? 0) - (x.sum ?? 0));
-  const made = Object.entries(pl.made);
+  const madeRows = Object.entries(pl.made).map(([g, q]) => {
+    const p = best(g, ui.hst, 'buy'), mk = cheapest(g, [], true);
+    return {g, q, p, st: p == null ? null : buyStation(g), mk};
+  });
   const miss = buyRows.filter(r => r.p == null).map(r => G(r.g)?.name || r.g);
   const zsum = buyRows.reduce((s, r) => s + (r.sum || 0), 0), rawSum = buyRows.filter(r => !r.rec).reduce((s, r) => s + (r.sum || 0), 0);
   const zw = buyRows.filter(r => r.rec).reduce((s, r) => s + (r.sum || 0), 0);
-  const tr = buyRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}</td><td>${r.rec ? '<span class="g">fertig</span>' : 'Rohstoff'}</td><td>${fmt(r.q)}</td><td>${r.st ? esc(r.st.name) : '–'}</td><td>${r.p == null ? '<span class="u">Preis fehlt</span>' : money(r.sum)}</td><td class="rank">${r.mk ? 'selbst ' + money(r.mk.cost * r.q) : ''}</td></tr>`).join('');
+  const tr = buyRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}${mine(r.g)}</td><td>${r.rec ? '<span class="g">fertig</span>' : 'Rohstoff'}</td><td>${fmt(r.q)}</td><td>${r.st ? esc(r.st.name) : '–'}</td><td>${r.p == null ? '<span class="u">Preis fehlt</span>' : money(r.sum)}</td><td class="rank">${r.mk ? `selbst ${money(r.mk.cost * r.q)}, ${fmtT(r.mk.secs * r.q)} ${sw(r.g, 'make', 'selbst herstellen')}` : ''}</td></tr>`).join('');
+  const trm = madeRows.map(r => `<tr><td>${esc(G(r.g)?.name || r.g)}${mine(r.g)}</td><td>${fmt(r.q)}</td><td>${r.mk ? money(r.mk.cost * r.q) + ' · ' + fmtT(r.mk.secs * r.q) : '–'}</td><td>${r.p == null ? '<span class="rank">nirgends zu kaufen</span>' : `${money(r.p * r.q)} <span class="rank">bei ${esc(r.st ? r.st.name : '?')}${r.mk ? ` (${r.p * r.q >= r.mk.cost * r.q ? '+' : ''}${money(r.p * r.q - r.mk.cost * r.q)})` : ''}</span> ${sw(r.g, 'buy', 'fertig kaufen')}`}</td></tr>`).join('');
   const buySum = buyL.reduce((s, x) => s + (x.buy || 0) * x.q, 0);
+  const modeBtn = (k, l, d) => `<button class="chip${s.shopMode === k ? ' on' : ''}" data-act="shMode" data-id="${k}" title="${esc(d)}">${l}</button>`;
+  const anyOv = Object.keys(ov).length;
   return `<div class="card" id="sh-list" style="border:2px solid var(--ac)"><div class="row"><b>Einkaufs- & Bauliste</b><button class="d" data-act="shList" style="margin-left:auto">Schließen</button></div>
-  <div class="sub">Je Modul die günstigere Variante: fertig kaufen oder selbst bauen. Beim Selbstbauen wird jede Zutat einzeln entschieden: fertig kaufen (z. B. Steuereinheit, Energieblock) oder aus Rohstoffen selbst herstellen, je nachdem, was billiger ist (Preise wie im Tab „Herstellen“).</div>
-  ${buyL.length ? `<b>Module fertig kaufen</b><div>${buyL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">${x.buy == null ? 'Preis fehlt' : money(x.buy * x.q)}</span>`).join('<br>')}</div><div class="sub">Summe ${money(buySum)}</div>` : ''}
-  ${makeL.length ? `<b>Module selbst bauen</b><div>${makeL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">Material ${money(x.build * x.q)}</span> <button class="lnk" data-act="shMake" data-id="${esc(x.n)}">Kette im Herstellen-Tab</button>`).join('<br>')}</div>
-  <div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Zutat einkaufen</th><th>Art</th><th>Menge</th><th>Kaufen bei</th><th>Kosten</th><th>Selbst herstellen wäre</th></tr></thead><tbody>${tr}</tbody></table></div>
-  ${made.length ? `<div class="sub">Selbst herstellen (Zwischenprodukte): ${made.map(([g, q]) => fmt(q) + '× ' + esc(G(g)?.name || g)).join(', ')}</div>` : ''}
+  <div class="row" style="gap:6px">${modeBtn('cheap', '💰 Am günstigsten', 'Je Modul und Zutat das Billigere: fertig kaufen oder selbst herstellen')}${modeBtn('buy', '⏱️ Möglichst fertig kaufen', 'Alles fertig kaufen, was ein Händler anbietet (Module, Steuereinheit, Energieblock, Leiterkabel …). Kostet meist etwas mehr, spart Bauzeit.')}${anyOv ? `<button class="lnk" data-act="shOvReset">Deine ${anyOv} Einzelwahl${anyOv === 1 ? '' : 'en'} zurücksetzen</button>` : ''}</div>
+  <div class="sub">${s.shopMode === 'buy' ? 'Alles, was ein Händler fertig verkauft, wird gekauft (ganze Module und Zwischenprodukte wie Steuereinheit, Energieblock, Leiterkabel). Selbst gebaut wird nur, was es nirgends zu kaufen gibt.' : 'Je Modul und je Zutat das Billigere: fertig kaufen oder selbst herstellen. Fertige Zwischenprodukte kosten beim Händler meist etwas mehr als die Rohstoffe, sparen aber Bauzeit.'} Bei jeder Zeile kannst du einzeln umschalten. Preise wie im Tab „Herstellen“; Module wie Bergbaulaser II verkaufen die Händler nicht, die musst du bauen.</div>
+  ${buyL.length ? `<b>Module fertig kaufen</b><div>${buyL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">${x.buy == null ? 'Preis fehlt' : money(x.buy * x.q) + ' bei ' + esc(buyStation(x.n)?.name || '?')}</span>${mine(x.n)}${x.build != null ? ' ' + sw(x.n, 'make', 'selbst bauen') : ''}`).join('<br>')}</div><div class="sub">Summe ${money(buySum)}</div>` : ''}
+  ${makeL.length ? `<b>Module selbst bauen</b><div>${makeL.map(x => `${x.q}× ${esc(x.n)} <span class="rank">Material ${money(x.build * x.q)}</span>${mine(x.n)}${x.buy != null ? ` ${sw(x.n, 'buy', `fertig kaufen (${money(x.buy * x.q)})`)}` : ' <span class="rank">· nicht zu kaufen</span>'} <button class="lnk" data-act="shMake" data-id="${esc(x.n)}">Kette im Herstellen-Tab</button>`).join('<br>')}</div>
+  <div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Einkaufen</th><th>Art</th><th>Menge</th><th>Kaufen bei</th><th>Kosten</th><th>Selbst herstellen wäre</th></tr></thead><tbody>${tr}</tbody></table></div>
+  ${madeRows.length ? `<div class="tw" style="margin-top:8px"><table style="min-width:520px"><thead><tr><th>Selbst herstellen</th><th>Menge</th><th>Material · Bauzeit</th><th>Fertig kaufen wäre</th></tr></thead><tbody>${trm}</tbody></table></div>` : ''}
   <div class="sub">Rohstoffe ${money(rawSum)} + fertige Zwischenprodukte ${money(zw)} + Gebühren ${money(pl.fee)}${miss.length ? ' <span class="u">(ohne Preis: ' + esc(miss.join(', ')) + ')</span>' : ''} · Bauzeit ${fmtT(pl.secs)}</div>` : ''}
   <div style="margin-top:6px"><b>Gesamt: ${money(buySum + zsum + pl.fee)}</b></div></div>`;
 }
@@ -186,6 +197,9 @@ function shipClick(a, t) {
   else if (a === 'shStd') { state.fits[h.id] = stdFit(h); s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, jump:f.jump, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shList') ui.sh.list = !ui.sh.list;
+  else if (a === 'shMode') { s.shopMode = t.dataset.id; s.shopOv = {}; }
+  else if (a === 'shOv') { if (t.dataset.to) s.shopOv[t.dataset.id] = t.dataset.to; else delete s.shopOv[t.dataset.id]; }
+  else if (a === 'shOvReset') s.shopOv = {};
   else if (a === 'shMake') { ui.target = t.dataset.id; ui.tab = 'make'; try { localStorage.setItem('sg_tab2', ui.tab); } catch (e) {} }
   save(); render();
   if (a === 'shList' && ui.sh.list) { const el = document.getElementById('sh-list'); if (el) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }

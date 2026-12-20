@@ -111,3 +111,28 @@ test('shopPlan makes the intermediate when buying it costs more', () => {
   assert.deepEqual({...p.made}, {Plate: 2, Bolt: 1});
   assert.equal(p.buyL.length, 0);
 });
+
+test('shopPol "buy" buys finished intermediates even when making them is cheaper; a single override flips one good back', () => {
+  app.state.prices = {'Plate|a': {buy: 5000}, 'Bolt|a': {buy: 5000}, 'Ore|a': {buy: 1}, 'Coal|a': {buy: 1}};
+  app.state.stations = [{id: 'a', name: 'A', system: 'A'}];
+  const rows = [{n: 'Widget', q: 1, buy: null, build: app.cheapest('Widget', [], true).cost}];
+  const p = app.shopPlan(rows, app.shopPol('buy', {}));
+  assert.equal(p.makeL.length, 1);          /* the module itself is not for sale, so it is built */
+  assert.deepEqual({...p.buys}, {Plate: 2, Bolt: 1});
+  assert.deepEqual({...p.made}, {});
+  const q = app.shopPlan(rows, app.shopPol('buy', {Plate: 'make'}));
+  assert.equal(q.buys.Plate, undefined);
+  assert.equal(q.made.Plate, 2);
+  assert.equal(q.buys.Bolt, 1);
+});
+
+test('shopPol "buy" buys a whole module when a trader sells it; override "make" builds it instead', () => {
+  app.state.prices = {'Widget|a': {buy: 100000}, 'Plate|a': {buy: 5000}, 'Bolt|a': {buy: 5000}, 'Ore|a': {buy: 1}, 'Coal|a': {buy: 1}};
+  app.state.stations = [{id: 'a', name: 'A', system: 'A'}];
+  const rows = [{n: 'Widget', q: 1, buy: 100000, build: app.cheapest('Widget', [], true).cost}];
+  assert.equal(app.shopPlan(rows, app.shopPol('buy', {})).buyL.length, 1);
+  assert.equal(app.shopPlan(rows).buyL.length, 0);
+  const m = app.shopPlan(rows, app.shopPol('buy', {Widget: 'make'}));
+  assert.equal(m.makeL.length, 1);
+  assert.equal(m.buys.Plate, 2);           /* the parts still follow "buy" */
+});
