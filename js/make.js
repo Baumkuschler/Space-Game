@@ -70,9 +70,9 @@ const shopPol = (mode, ov) => g => (ov && ov[g]) || (mode === 'buy' ? 'buy' : nu
 /* Einkaufs- und Bauplan für eine Liste von Modulen {n, q, buy, build} (siehe fitCost): je Modul fertig kaufen oder bauen,
    beim Bauen je Zutat kaufen (auch fertige Zwischenprodukte) oder selbst herstellen, was günstiger ist (oder was pol vorgibt).
    Alles wird zusammen gerechnet, in ganzen Durchgängen: braucht die Liste 6 Leiterkabel und ein Durchgang liefert 4, sind es
-   2 Durchgänge, 8 Stück und 2 übrig. Ergebnis: buys (einkaufen), made (gebraucht), runs (Durchgänge), extra (übrig), fee, secs */
+   2 Durchgänge, 8 Stück und 2 übrig. Ergebnis: buys (einkaufen), made (gebraucht), runs (Durchgänge), extra (übrig), use (wofür: Ware → {Produkt: Menge}), fee, secs */
 function shopPlan(rows, pol) {
-  const p = {buyL:[], makeL:[], buys:{}, made:{}, runs:{}, extra:{}, fee:0, secs:0}, need = {}, rec = {};
+  const p = {buyL:[], makeL:[], buys:{}, made:{}, runs:{}, extra:{}, use:{}, fee:0, secs:0}, need = {}, rec = {};
   for (const x of rows) {
     const w = pol ? pol(x.n) : null, cb = x.build != null ? cheapest(x.n, [], true, pol) : null;
     const mk = cb && (w === 'make' || x.buy == null || (w !== 'buy' && x.build < x.buy));
@@ -93,7 +93,7 @@ function shopPlan(rows, pol) {
     if (!p.makeL.some(x => x.n === g)) p.made[g] = q;
     p.runs[g] = runs; if (runs * n - q > 1e-9) p.extra[g] = runs * n - q;
     p.fee += runs * (r.fee || 0); p.secs += runs * r.secs;
-    for (const i of r.ing) need[i.good] = (need[i.good] || 0) + runs * i.qty;
+    for (const i of r.ing) { need[i.good] = (need[i.good] || 0) + runs * i.qty; (p.use[i.good] = p.use[i.good] || {})[g] = (p.use[i.good][g] || 0) + runs * i.qty; }
   }
   p.made = Object.fromEntries(Object.entries(p.made).reverse()); /* in Herstellreihenfolge: Vorprodukte zuerst */
   return p;
