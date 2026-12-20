@@ -190,7 +190,7 @@ document.addEventListener("change", e => {
   }
   if (d.ocr !== undefined || d.ocrSt !== undefined || d.ocrOrd !== undefined) { ocrEdit(t); return; }
   if (d.inv !== undefined || d.base !== undefined || d.invset !== undefined || d.invwh !== undefined) { invEdit(t); return; }
-  if (d.shslot !== undefined || d.shrun !== undefined || d.shset !== undefined) { shipChange(t); return; }
+  if (d.shslot !== undefined || d.shrun !== undefined || d.shset !== undefined || d.shdone !== undefined) { shipChange(t); return; }
   if (d.tier !== undefined) { ui.tier = t.value; try { localStorage.setItem('sg_tier', ui.tier); } catch (e) {} render(); return; }
   if (d.loc !== undefined) { ui.loc = t.value; try { localStorage.setItem('sg_loc', ui.loc); } catch (e) {} render(); return; }
   if (d.mine !== undefined) { const v = parseNum(t.value), k = d.mine === 'rate' ? 'mineRate' : 'mineCargo'; if (v > 0) state.settings[k] = v; else delete state.settings[k]; save(); render(); return; }
