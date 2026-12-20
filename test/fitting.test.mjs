@@ -286,3 +286,17 @@ test('Station Mistral (tau Ceti): sell estimate = 85 % of base price matches the
     'Antrieb I': 1487, 'Kabelbaum M I': 16150, 'Kabelbaum L I': 31025, 'Sprungantrieb I': 96087};   // Sprungantrieb seit 0.7 billiger (Grundpreis 113.043)
   for (const [g, p] of Object.entries(seen)) assert.ok(Math.abs(app.sellEst(g) - p) <= 1.5, `${g}: ${app.sellEst(g)} vs ${p}`);
 });
+
+test('a battery is mandatory: without one the fit is invalid and every optimizer fit has one (0.7.2: Ablegen geht nicht)', () => {
+  const h = H('GX3');
+  const s = app.fitStats(h, fit(h, {lo: ['Frachtraumerweiterung I', 'Frachtraumerweiterung I', 'Frachtraumerweiterung I', 'Frachtraumerweiterung I']}));
+  assert.equal(s.ok, false);
+  assert.ok(s.issues.some(([k, m]) => k === 'err' && m.includes('Keine Batterie')));
+  const t = app.fitStats(h, fit(h, {lo: ['Batterie I', 'Frachtraumerweiterung I', 'Frachtraumerweiterung I', 'Frachtraumerweiterung I']}));
+  assert.ok(!t.issues.some(([, m]) => m.includes('Keine Batterie')));
+  for (const id of ['GX3', 'Argonaut', 'Matsushima', 'Tyr'])
+    for (const [role, P] of [['fracht', {stable: true}], ['fracht', {}], ['kampf', {}], ['allround', {}]]) {
+      const r = app.optimize(H(id), role, P);
+      if (r.ok) assert.ok(r.stats.bat > 0, `${id} ${role} ${JSON.stringify(P)} ohne Batterie`);
+    }
+});
