@@ -129,3 +129,12 @@ test('market orders with players: only purchase, jumps or production count, neve
   const V = app.ordCalc({k: 'verk', st: 'tau', g: 'Läufe', p: 2000, q: 40});
   assert.ok(V.opts.some(x => x.l.startsWith('Selbst herstellen')) && !V.opts.some(x => /an den Händler verkaufen/.test(x.l)));
 });
+
+test('trade markets: Helium-3 in tau Ceti only consumes 216 per day above normal stock (game data), routes flag it', () => {
+  app.state = app.defaults(); app.state.settings.cargo = 7500;
+  assert.deepEqual([...app.MCONS['Helium-3'].tau], [216, 0]);
+  assert.equal(app.consDay('Helium-3', 'tau'), 216);
+  assert.equal(app.consDay('Eisen', 'tau'), null);
+  const r = app.tradeRows().find(x => x.g.id === 'Helium-3' && x.b.id === 'tau');
+  assert.ok(r && r.cons === 216);
+});
