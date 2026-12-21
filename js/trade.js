@@ -159,14 +159,30 @@ function ordCalc(o) {
   if (k === 'sucht') {
     const get = V * (1 - ordTax());
     res.get = get; res.cost = V * ordTax();
-    if (sellHere && sellHere.sold >= q) res.opts.push({l: 'Ware hast du schon: liefern statt hier an den Händler verkaufen', v: get - sellHere.rev, note: `Händler zahlt für ${fmt(q)} Stk. ${money(sellHere.rev)}`});
+    const net = P * (1 - ordTax());
+    if (sellHere) {
+      /* Nimmt der Händler nicht alles (Lager voll), bliebe der Rest liegen: Vergleich mit dem, was er abnimmt */
+      const part = sellHere.sold < q;
+      res.opts.push({l: 'Ware hast du schon: liefern statt hier an den Händler verkaufen', own: true, v: get - sellHere.rev, note: part ? `Händler nimmt nur ${fmt(Math.floor(sellHere.sold))} Stk. für ${money(sellHere.rev)}, der Rest bliebe liegen` : `Händler zahlt für ${fmt(q)} Stk. ${money(sellHere.rev)}`});
+      /* Aufteilen: die ersten Stück bringen beim Händler mehr, solange sein Preis über dem Auftragspreis nach Steuer liegt */
+      if (s0 > net) {
+        const a = nstock(g, st) + A_OFF, kP = qtyOn() && !FIXED.has(g) ? Math.floor(a * ((s0 / net) ** 2 - 1)) + 1 : q;
+        const k = Math.min(q, Math.floor(sellHere.sold), kP), R = sellRev(g, s0, k, st), mix = R.rev + (q - k) * net;
+        if (k > 0 && k < q) res.opts.push({l: `Ware hast du schon: ${fmt(k)} Stk. an den Händler, ${fmt(q - k)} Stk. liefern`, own: true, v: mix - sellHere.rev, note: `Händler ${money(R.rev)} + Auftrag ${money((q - k) * net)}; nur wenn der Auftrag Teillieferungen annimmt`});
+      }
+    }
     if (buyHere != null) res.opts.push({l: 'Beim Händler hier kaufen und gleich liefern', v: get - buyHere, note: `Einkauf ${money(buyHere)}`});
     let bo = null;
     for (const x of others) {
       const bx = price(g, x.id, 'buy'); if (bx == null) continue;
-      const c = buyCost(g, bx, q, x.id); if (c == null) continue;
-      const tc = tripCost(x.id, st, true), v = get - c - tc;
-      if (!bo || v > bo.v) bo = {l: `In ${x.name} kaufen und herbringen`, v, note: `Einkauf ${money(c)} + ${fmt(jumps(x.id, st))}×2 Sprünge ${money(tc)}`};
+      /* Hat die Station weniger auf Lager als der Auftrag will, nur so viel kaufen (Teillieferung) */
+      const N = Math.min(q, buyMax(g, x.id)); if (!(N >= 1)) continue;
+      /* nur so viel, wie sich lohnt (der Kaufpreis steigt mit jedem Stück); lohnt kein Stück, zählt die ganze Menge */
+      let n = 0; while (n < N && buyPrice(g, bx, n, x.id) < net) n++;
+      if (!n) n = N;
+      const c = buyCost(g, bx, n, x.id); if (c == null) continue;
+      const tc = tripCost(x.id, st, true), v = n * net - c - tc;
+      if (!bo || v > bo.v) bo = {l: `In ${x.name} kaufen und herbringen${n < q ? ` (${fmt(n)} Stk.${n === N && N < q ? ', mehr hat die Station nicht' : ''})` : ''}`, v, note: `Einkauf ${money(c)}${n < q ? ` für ${fmt(n)} Stk., Auftrag zahlt ${money(n * net)}` : ''}${bx >= net ? ` (schon das erste Stück kostet ${money(bx)}, der Auftrag zahlt nach Steuer ${money(net)})` : ''} + ${fmt(jumps(x.id, st))}×2 Sprünge ${money(tc)}`};
     }
     if (bo) res.opts.push(bo);
     if (typeof cheapest === 'function') { const m = cheapest(g, [], true); if (m && m.rec) res.opts.push({l: 'Selbst herstellen und liefern', v: get - m.cost * q, note: `Herstellkosten ${money(m.cost)} je Stück (Zutaten gekauft)`}); }
@@ -269,9 +285,11 @@ function ordCard() {
     if (!ok) body = head + '<div class="u">Stückpreis und Menge aus dem Auftrag eintragen, dann siehst du, ob er sich lohnt.</div>';
     else {
       const best = ordBest(R.opts);
-      const verdict = !best ? '<span class="u">Kein Vergleich möglich (keine Preise).</span>' : best.v > 0 ? `<b class="g">Lohnt sich: +${money(best.v)}</b>&nbsp;mit „${esc(best.l)}“.` : `<b class="r">Lohnt sich nicht</b>&nbsp;(beste Möglichkeit ${money(best.v)}).`;
+      const verdict = !best ? '<span class="u">Kein Vergleich möglich: kein Händler kauft oder verkauft diese Ware.</span>' : best.v > 0 ? `<b class="g">Lohnt sich: +${money(best.v)}</b>&nbsp;mit „${esc(best.l)}“.` : `<b class="r">Lohnt sich nicht</b>&nbsp;(beste Möglichkeit ${money(best.v)}).`;
+      const buyOk = R.opts.some(x => !x.own && !x.save && x.v > 0);
+      const ownNote = best && best.own && best.v > 0 && !buyOk ? '<div class="sub"><b class="r">Nur mit eigener Ware:</b> Zukaufen und liefern bringt hier Verlust, der Auftrag lohnt sich nur, wenn du die Ware schon hast (z. B. selbst abgebaut).</div>' : '';
       const sum = `Auftragswert ${money(R.V)} (${fmt(R.q)} × ${money(o.p)})${R.cost ? `, Gebühren für dich ${money(R.cost)}` : ', keine Gebühr für dich'}${R.get != null ? `, du bekommst ${money(R.get)}` : ''}${R.pay != null ? `, du zahlst ${money(R.pay)}` : ''}.`;
-      body = head + `<div class="ordv">${verdict}</div><div class="sub">${sum}</div>`
+      body = head + `<div class="ordv">${verdict}</div>${ownNote}<div class="sub">${sum}</div>`
         + (R.opts.length ? `<div class="tw"><table><thead><tr><th>Möglichkeit</th><th>Gewinn bzw. Vorteil</th><th>Rechnung</th></tr></thead><tbody>${R.opts.map(x => `<tr><td>${esc(x.l)}</td><td>${gain(x.v, ' Cr')}</td><td class="rank">${x.note}</td></tr>`).join('')}</tbody></table></div>` : '');
     }
   }
