@@ -167,7 +167,7 @@ def main(dll, ver):
     # Eigene Lager je Station (Ziel, Höchst, Start) für Waren mit eigenem Markt dort (origins.markets) und für Herkunftswaren
     # (im Herkunftssystem das Ziellager der Herkunft, anderswo Kesslers Werte, z. B. Stilles Auge in tau Ceti 3 statt 10).
     # Diese Lager wachsen nicht mit den Piloten.
-    mstock = {}
+    mstock, mcons = {}, {}
     for i, o in orig.items():
         x = goods.get(i)
         if not x or i.startswith('hull_') or not x.get('target_stock'): continue
@@ -187,6 +187,9 @@ def main(dll, ver):
                 d = core.get(i, 1)
                 e = [x['target_stock'] * d, (x.get('max_stock') or x['target_stock']) * d, x.get('start_stock', x['target_stock']) * d, 1]
             mstock.setdefault(nm(i), {})[sid] = e
+            # Eigener Verbrauch über dem Ziel (Stück je Tag): Handelsmärkte erholen sich damit statt mit der Halbwertszeit
+            if mo.get('consumption_per_day'):
+                mcons.setdefault(nm(i), {})[sid] = [mo['consumption_per_day'], mo.get('players_per_supplier') or 0]
     OR = G.get('orders') or {}
     orders = {'fee': round(OR.get('fees_share_of_spread', 0.1) * K['spread'], 6), 'place': round(OR.get('placement_share', 1 / 3), 6),
               'minFee': OR.get('min_placement_fee', 10), 'hours': OR.get('duration_hours', 168), 'maxOpen': OR.get('max_open_per_pilot', 20)}
@@ -245,6 +248,10 @@ const CAT_STOCK = {J(stock)};
    mit den Piloten; steht als 4. Wert 1, gilt Kesslers Liste × Markttiefe wie bei Massenware).
    Start = Lager zu Beginn; bei reinen Verbrauchsmärkten (z. B. Eisen in Procyon) liegt es oft weit unter dem Ziel. */
 const MSTOCK = {J(mstock)};
+/* Handelsmärkte (Bedarf, Metall): über dem Ziel verbraucht die Station nur [Stück je Tag, Spieler je Lieferant]; sie erholen sich
+   NICHT mit der Halbwertszeit (Kessler: „Handelsmärkte ausnehmen“). Ist der zweite Wert > 0, gilt × Spielerzähler (mind. 5) ÷ Wert.
+   Beispiel Helium-3 in tau Ceti: 216 je Tag, also 9 je Stunde — ist das Lager voll, nimmt der Händler nur so viel an. */
+const MCONS = {J(mcons)};
 /* Marktaufträge der Spieler: Gebühren zusammen fee × Auftragswert, davon place als Maklergebühr beim Einstellen
    (mindestens minFee Cr, nicht erstattet), der Rest als Umsatzsteuer für den, der die Ware gibt. Laufzeit hours Stunden. */
 const ORDERS = {J(orders)};

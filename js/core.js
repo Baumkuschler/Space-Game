@@ -122,6 +122,13 @@ const qtyOn = () => !(state.settings && state.settings.qtyOff);
 /* Normalbestand einer Ware: eigener Eintrag, sonst gemessen, sonst laut Spieldaten (CAT_STOCK), sonst Standard */
 /* s = Station: Waren mit eigenem Markt dort (MSTOCK, z. B. Eisen in epsilon Eridani) haben dort ihr eigenes Lager */
 const mst = (g, s) => s && typeof MSTOCK !== 'undefined' && MSTOCK[g] && MSTOCK[g][s] || null;
+/* Handelsmarkt: Verbrauch über dem Normalbestand in Stück je Tag (Spieldaten MCONS), sonst null. Diese Märkte erholen sich nicht mit
+   der Halbwertszeit: ist das Lager voll, nimmt der Händler nur so viel an, wie er verbraucht (Helium-3 in tau Ceti: 216/Tag = 9/h). */
+function consDay(g, s) {
+  const c = s && typeof MCONS !== 'undefined' && MCONS[g] && MCONS[g][s]; if (!c) return null;
+  const p = num(state.settings.pilots) && state.settings.pilots > 0 ? state.settings.pilots : 5;
+  return c[1] > 0 ? c[0] * Math.max(5, p) / c[1] : c[0];
+}
 function nstock(g, s) {
   const m = mst(g, s); if (m) return m[0] * (m[3] ? depthF() : 1);
   const d = state.nstock && state.nstock[g];
