@@ -14,10 +14,11 @@ function shipState() {
   if (!s.shopQty || typeof s.shopQty !== 'object') s.shopQty = {};
   if (!s.shopDone || typeof s.shopDone !== 'object') s.shopDone = {};
   if (!s.upg || typeof s.upg !== 'object') s.upg = {};
+  s.lens = lensOf(s.lens);
   if (!state.fits || typeof state.fits !== 'object') state.fits = {};
   return s;
 }
-function curFit() { const s = shipState(), h = upHull(hullOf(s.id), s.upg[s.id]); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s, env:{au:s.au, thr:s.thr, solarKw:s.solarKw}}; }
+function curFit() { const s = shipState(), h = upHull(hullOf(s.id), s.upg[s.id]); state.fits[h.id] = cleanFit(h, state.fits[h.id]); return {h, f:state.fits[h.id], s, env:{au:s.au, thr:s.thr, solarKw:s.solarKw, lens:s.lens}}; }
 /* Kurzbeschreibung der Wirkung eines Moduls */
 function modTxt(m) {
   const p = (v, l) => (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' % ' + l, t = [];
@@ -137,7 +138,7 @@ function shopList(rows) {
 }
 const PREFLIGHT = [
   ['⛽', 'Sprit-Reserve', 'Treibstoff (CO/O₂) für Hin- und Rückweg plus Reserve an Bord; ein gefüllter Sprungtank für Sprünge.'],
-  ['🔎', 'Fokuslinsen & Munition', 'Bergbaulaser verbrauchen 1 Fokuslinse je 10 Zyklen; Railguns brauchen Geschosse, Raketenwerfer Raketen.'],
+  ['🔎', 'Fokuslinsen & Munition', 'Bergbaulaser verbrauchen Linsen: Fokuslinse hält 10 Zyklen, Harte Fokuslinse 30, Präzisionslinse 8 Zyklen bei +35 % Ertrag (Auswahl im Schiffe-Tab); Railguns brauchen Geschosse, Raketenwerfer Raketen.'],
   ['☀️', 'Solarzelle außerhalb von tau Ceti', 'Im Stand liefert nur die Solarzelle Strom. Weiter weg von der Sonne liefert sie weniger: Sonnenabstand oben anpassen.'],
   ['🔋', 'Batterie geladen', 'Vor dem Abbauen unter Schub laden. Leere Batterie = BLACKOUT; ⚡ LADEN oder Hilfe per „Fracht geben“.'],
   ['🌀', 'Warp-Socket-Zustand', 'Vor dem Warp den Zustand des Warp-Sockets prüfen; Warp-Störer in Reichweite blockieren den Sprung.'],
@@ -193,6 +194,26 @@ function upgCard(h, f, s, env, st) {
   <div class="sub">Preise je Stufe: ${[1, 2, 3, 4].map(i => money(upgPrice(i))).join(' → ')} (jede Stufe ${UPG.factor}× teurer, setzt die vorige voraus). Eine Linie ganz: ${money(upgSpent(UPG.max))}, alle vier: ${money(all)} je Schiff. Eingebaut: <b>${money(spent)}</b>${spent ? `, noch ${money(all - spent)} bis alles voll` : ''}.
   Aufrüsten geht nur in der Werft, das Upgrade hängt am Schiff: Einpacken oder Zerstörung = weg, Umbau auf ein anderes Schiff geht nicht. Prozente zählen vom Rumpfwert und addieren sich mit Modulboni (z. B. Frachtraumerweiterung), so wie mehrere Module im Spiel. Die eingestellten Stufen rechnen überall in diesem Tab mit (Bilanz, Optimierer, Fracht im Handel). Quelle: Spieldaten ${esc(GAME_VER)}.</div></div>`;
 }
+/* Linsenwahl für den Bergbaulaser: Ertrag, Verbrauch und Kosten aller drei Linsen mit dem aktuellen Fitting */
+function lensCard(h, f, s, env, st) {
+  const lasers = SLOTS.flatMap(([k]) => f[k]).filter(n => n && MOD[n]?.mine).length;
+  const chips = Object.keys(LENS).map(n => `<button class="chip${n === s.lens ? ' on' : ''}" data-act="shLens" data-id="${esc(n)}">${esc(n)}</button>`).join('');
+  let o = `<div class="card"><b>🔎 Linse im Bergbaulaser</b> <span class="rank">die gewählte Linse rechnet überall mit (Abbau, Frachtraum voll, „Was lohnt sich abzubauen?“)</span><div class="row" style="gap:6px">${chips}</div>`;
+  if (!lasers) return o + `<div class="sub">Kein Bergbaulaser im Fitting. Mit Laser zeigt die Tabelle hier Ertrag, Verbrauch und Kosten je Linse.</div></div>`;
+  const load = st.cargo + (st.pod || 0);
+  const rows = Object.entries(LENS).map(([n, L]) => {
+    const x = fitStats(h, f, {...env, lens: n}, false), buy = best(n, ui.hst, 'buy'), mk = hasRecipe(n) ? cheapest(n, [], true) : null;
+    const pc = Math.min(buy ?? Infinity, mk ? mk.cost : Infinity), perLoad = x.mine > 0 ? x.lensH * x.fillMin / 60 : 0;
+    const perH = pc < Infinity ? pc * x.lensH : null;
+    return `<tr${n === s.lens ? ' class="best"' : ''}><td><b>${esc(n)}</b>${n === s.lens ? ' ✔' : ''}<br><span class="rank">${L.cyc} Zyklen je Linse · Ertrag ×${fmt(L.y)}</span></td>`
+      + `<td><b>${fmt(Math.round(x.mine * 10) / 10)} m³/Min</b>${L.y !== 1 ? ` <span class="g">+${fmt(Math.round((L.y - 1) * 100))} %</span>` : ''}<br><span class="rank">voll in ${fmtT(x.fillMin * 60)}</span></td>`
+      + `<td>${fmt(Math.round(x.lensH * 10) / 10)} je Std<br><span class="rank">${fmt(Math.ceil(perLoad))} je Ladung (${fmt(Math.round(load))} m³)</span></td>`
+      + `<td>${buy != null ? money(buy) + ' Kauf' : '<span class="rank">kein Kaufpreis</span>'}${mk ? `<br><span class="rank">selbst ${money(mk.cost)}</span>` : ''}</td>`
+      + `<td>${perH != null ? `${money(Math.round(perH))}/Std<br><span class="rank">${money(Math.round(pc * perLoad))} je Ladung · ${fmt(Math.round(perH / (x.mine * 60) * 10) / 10)} Cr/m³</span>` : '–'}</td></tr>`;
+  }).join('');
+  return o + `<table class="mini"><tbody><tr><th>Linse</th><th>Abbau</th><th>Verbrauch</th><th>Preis je Linse</th><th>Linsenkosten</th></tr>${rows}</tbody></table>
+  <div class="sub">Spieldaten ${esc(GAME_VER)}: Fokuslinse hält 10 Zyklen, Harte Fokuslinse 30 Zyklen bei gleichem Ertrag, Präzisionslinse 8 Zyklen bei 35 % mehr Erz je Zyklus (Bergbaulaser I 15 → 20 m³). Ohne Linse schneidet der Laser nicht, also genug Ersatz mitnehmen. Verbrauch für ${lasers}× Bergbaulaser im Dauerbetrieb, Preis je Linse = günstiger aus Kauf (Markt & Preise) und Selbstbau.</div></div>`;
+}
 function renderShip() {
   const {h, f, s, env} = curFit(), st = fitStats(h, f, env), P = s.prefs;
   /* Maximum mit Pflicht-Batterie: ein Low-Slot ist immer belegt, Rest mit Frachtraumerweiterung II (+50 %) */
@@ -201,6 +222,7 @@ function renderShip() {
   <div class="kpis">${[['Preis', money(h.price)], ['Fracht', fmt(h.cargo) + ' m³' + (h.pod ? ` <span class="rank">+ Frachtkiste ${fmt(h.pod)}</span>` : '')], ['Slots H/M/L', `${h.hi}/${h.mid}/${h.lo}`], ['CPU / Netz', `${fmt(h.cpu)} / ${fmt(h.net)}${h.upg ? ' <span class="rank">mit Upgrades</span>' : ''}`], ['Rumpf / Panzerung', `${fmt(h.hull)} / ${fmt(h.armor)}`], ['Grundlast', h.base + ' kW'], ['Kabelbaum / Antrieb', `${h.harness} / S`], ['Tempo Rumpf', (h.spd >= 0 ? '+' : '') + h.spd + ' m/s'], ['Tank', h.tank + ' E'], ['Werft', esc(h.from)]].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   <div class="sub">Werte laut Spieldaten ${esc(GAME_VER)} (Staffel 2). Dynamo-Faktor ${fmt(h.dyn)} (${h.dynOk ? 'im Spiel bestätigt' : 'laut Spieldaten'}).${h.yieldPct ? ` Abbau-Bonus des Rumpfs +${fmt(h.yieldPct)} % (eingerechnet).` : ''}${h.shPct ? ` Deflektor-Bonus des Rumpfs +${fmt(h.shPct)} % (eingerechnet).` : ''}${h.wfPct ? ` Warp-Treibstoff ${h.wfPct > 0 ? '+' : ''}${fmt(h.wfPct)} %${h.wsPct ? `, Warp-Verschleiß ${fmt(h.wsPct)} %` : ''} durch den Rumpf (eingerechnet).` : ''}${h.pod ? ` Frachtkiste: ${fmt(h.pod)} m³ zusätzlicher Laderaum, angehängt, hält 48 Stunden (Rezept im Herstellen-Tab).` : ''}${h.fixed ? ` Fest eingebaut: ${esc(h.fixed)} (Fähigkeit, belegt keinen Slot).` : ''}${h.jump ? ' Mit Sprung-Slot.' : ' Kein Sprung-Slot.'}${h.note ? ' ' + esc(h.note) + '.' : ''}</div></div>`;
   o += upgCard(h, f, s, env, st);
+  o += lensCard(h, f, s, env, st);
   /* Optimierer */
   o += `<div class="card"><b>🤖 Bestes Fitting berechnen</b><div class="sub">Rolle wählen: das Fitting wird sofort berechnet. Präferenzen passen es live an.</div>
   <div class="row" style="gap:6px">${ROLES.map(([k, l, d]) => `<button class="chip${s.role === k ? ' on' : ''}" data-act="shRole" data-id="${k}" title="${esc(d)}">${l}</button>`).join('')}</div>
@@ -228,7 +250,7 @@ function renderShip() {
   <tr><td><b>Bilanz</b></td><td>${runTxt(st.netT, st.runT, 1)}</td><td>${runTxt(st.netS, st.runS, 1)}</td><td>${st.netAllS >= 0 ? `<span class="g">+${fmt(st.netAllS)} kW</span>` : `<span class="r">${fmt(st.netAllS)} kW</span>`}</td></tr></tbody></table>
   <div class="iss ${st.stable ? 'info' : 'warn'}" style="margin-top:6px">${st.stable ? '<span class="g">✔ Komplett stabil:</span> Alle Module können dauerhaft laufen, auch im Stand ohne Schub. Die Batterie wird nie leer.' : `⚖️ Nicht dauerhaft stabil mit allen Modulen an: ${[st.netAllS < 0 ? `im Stand fehlen ${fmt(-st.netAllS)} kW` : '', st.netAllT < 0 ? `unter Schub fehlen ${fmt(-st.netAllT)} kW` : '', st.harAll > st.harCap + 1e-9 ? `Kabelbaum bräuchte ${fmt(st.harAll)} kW` : ''].filter(Boolean).join(', ')}.${st.needSolar ? (st.needSolar <= st.freeMid ? ` Lösung: ${st.needSolar} ${st.needSolar === 1 ? 'Solarzelle' : 'Solarzellen'} in freie Mid-Slots (je ${fmt(st.solarPer)} kW), Verbraucher abschalten oder „⚖️ Komplett stabil“ beim Optimierer wählen.` : ` Mehr Solarzellen passen nicht (${st.freeMid ? 'nur ' + st.freeMid + ' Mid-Slot frei' : 'kein Mid-Slot frei'}, je Zelle ${fmt(st.solarPer)} kW). Lösung: Verbraucher abschalten oder kleinere Module (z. B. Laser II → Laser I).${st.solarPer < 60 ? ` Hinweis: ${fmt(st.solarPer)} kW je Zelle ist sehr wenig – prüfe den Sonnenabstand oder trage den Wert aus dem Spiel ein.` : ''}`) : ' Lösung: Verbraucher abschalten, größeren Kabelbaum/Energieverstärker oder „⚖️ Komplett stabil“ beim Optimierer wählen.'}`}</div>
   <div class="sub">Bilanz wie im Spiel: Dynamo × Schub + Solar − (Grundlast + laufende Verbraucher) × (1 + Kabelbaum-Verlust). Dynamo linear zum Schub ist im Spiel bestätigt (50 % Schub = 90 von 180 kW). Im Stand liefert nur die Solarzelle: 120 kW × (1 AU ÷ Abstand)^0,45 (Spieldaten), oder dein im Spiel abgelesener Wert. Überschuss lädt die Batterie, ein Defizit leert sie (Laufzeit = Kapazität ÷ fehlende Leistung, Batterie ${fmt(st.bat)} kWh). Abbaugebiet setzt den Sonnenabstand auf die Mitte des Gebiets.</div></div>
-  <div class="card kpis">${[['Fracht', fmt(st.cargo) + ' m³'], ['Tempo', fmt(st.speed) + ' m/s' + (st.speedAB > st.speed ? ` <span class="rank">(${fmt(st.speedAB)} mit Nachbrenner)</span>` : '')], ['Warp', fmt(st.warp) + ' AU/s'], ['Beschleunigung', fmt(st.acc) + ' m/s²'], ['Schild', fmt(st.shield)], ['Panzerung', fmt(st.armor)], ['Rumpf', fmt(st.hull)], ['Aushalten (Ø EHP)', fmt(Math.round(st.ehp))], ['Schaden', fmt(st.dps) + ' DPS'], ['Abbau', st.mine ? fmt(st.mine) + ' m³/Min' + (st.lst ? ` <span class="rank">Stufe ${st.lst}</span>` : '') : '–'], ['Frachtraum voll in', st.mine ? fmtT(st.fillMin * 60) : '–']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
+  <div class="card kpis">${[['Fracht', fmt(st.cargo) + ' m³'], ['Tempo', fmt(st.speed) + ' m/s' + (st.speedAB > st.speed ? ` <span class="rank">(${fmt(st.speedAB)} mit Nachbrenner)</span>` : '')], ['Warp', fmt(st.warp) + ' AU/s'], ['Beschleunigung', fmt(st.acc) + ' m/s²'], ['Schild', fmt(st.shield)], ['Panzerung', fmt(st.armor)], ['Rumpf', fmt(st.hull)], ['Aushalten (Ø EHP)', fmt(Math.round(st.ehp))], ['Schaden', fmt(st.dps) + ' DPS'], ['Abbau', st.mine ? fmt(Math.round(st.mine * 10) / 10) + ' m³/Min' + (st.lst ? ` <span class="rank">Stufe ${st.lst} · ${esc(st.lens)}</span>` : '') : '–'], ['Frachtraum voll in', st.mine ? fmtT(st.fillMin * 60) : '–']].map(([l, v]) => `<div><span class="rank">${l}</span><br><b>${v}</b></div>`).join('')}</div>
   ${warpCard(h, s, st)}
   ${st.issues.length ? `<div class="card">${st.issues.map(([t, m]) => `<div class="iss ${t}">${t === 'err' ? '✖' : t === 'warn' ? '⚠' : 'ℹ'} ${esc(m)}</div>`).join('')}</div>` : ''}`;
   /* Kosten */
@@ -277,6 +299,7 @@ function shipClick(a, t) {
   else if (a === 'shPref') { s.prefs[t.dataset.id] = !s.prefs[t.dataset.id]; if (s.auto && s.role) shOptimize(); }
   else if (a === 'shOpt') shOptimize();
   else if (a === 'shUpg') { const u = upgOf(s.upg[h.id]); u[t.dataset.id] = +t.dataset.lv; if (UPG.lines.some(l => u[l.id])) s.upg[h.id] = u; else delete s.upg[h.id]; if (s.auto && s.role) shOptimize(); }
+  else if (a === 'shLens') { s.lens = lensOf(t.dataset.id); }
   else if (a === 'shStd') { state.fits[h.id] = stdFit(h); s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shClear') { state.fits[h.id] = {...emptyFit(h), drive:f.drive, jump:f.jump, harness:f.harness}; s.auto = false; ui.sh.msg = ''; }
   else if (a === 'shList') ui.sh.list = !ui.sh.list;

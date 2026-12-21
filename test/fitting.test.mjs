@@ -315,3 +315,11 @@ test('Werft-Upgrades (Spieldaten 0.7.3): Preise 1/5/25/125 Mio, CPU +5, Netz/Fra
   close(s.hull, 2000 * 1.1); close(s.armor, 2000 * 1.1);
   assert.equal(app.upHull(w, {cpu: 9}).cpu, 134);  // höchstens Stufe 4
 });
+
+test('Linsen (Spieldaten 0.7.3): Präzisionslinse +35 % Ertrag, 8 Zyklen; Harte Fokuslinse 30 Zyklen', () => {
+  const a = H('Armadillo'), f = fit(a, {hi: ['Bergbaulaser I', null, null]});
+  const n = app.fitStats(a, f, {au: 1}), p = app.fitStats(a, f, {au: 1, lens: 'Präzisionslinse'}), hd = app.fitStats(a, f, {au: 1, lens: 'Harte Fokuslinse'});
+  close(n.mine, 30 * 1.25); close(p.mine, 30 * 1.35 * 1.25); close(hd.mine, 30 * 1.25);
+  close(n.lensH, 2 * 60 / 10); close(p.lensH, 2 * 60 / 8); close(hd.lensH, 2 * 60 / 30);
+  assert.equal(app.fitStats(a, f, {au: 1, lens: 'Unsinn'}).lens, 'Fokuslinse');
+});
