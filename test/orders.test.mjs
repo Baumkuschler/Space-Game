@@ -41,12 +41,11 @@ test('market orders: fees 1 % placement (min 10 Cr) and 2 % tax for whoever give
   /* jemand sucht 100 Eisen zu 200 Cr: ich bekomme 98 % */
   let R = app.ordCalc({k: 'sucht', st: 'tau', g: 'Eisen', p: 200, q: 100});
   close(R.get, 20000 * 0.98);
-  const have = R.opts.find(x => x.l.startsWith('Ware hast du schon'));
-  close(have.v, Math.round(19600 - app.sellRev('Eisen', s0, 100, 'tau').rev), 1e-3);
+  assert.ok(!R.opts.some(x => x.l.startsWith('Ware hast du schon')));   // Spielerhandel: kein Händler-Ankaufspreis
   const buy = R.opts.find(x => x.l.startsWith('Beim Händler hier kaufen'));
   close(buy.v, Math.round(19600 - app.buyCost('Eisen', b0, 100, 'tau')), 1e-3);
   assert.ok(buy.v < 0);   // 200 × 0,98 < 212,75 Kaufpreis
-  close(R.band.lo, s0 / 0.98);
+  assert.ok(R.band.lo <= b0 / 0.98 + 1e-3);   // ab hier lohnt sich die günstigste Beschaffung
   /* jemand bietet 10 Stück an: Käufer zahlt keine Gebühr */
   R = app.ordCalc({k: 'bietet', st: 'tau', g: 'Eisen', p: 150, q: 10});
   assert.equal(R.cost, 0); assert.equal(R.pay, 1500);
@@ -116,15 +115,17 @@ test('player offers: a real profit (sell, process) wins the verdict over a mere 
   assert.equal(app.ordBest([{l: 'a', v: 900, save: true}, {l: 'b', v: 10}]).l, 'b');
 });
 
-test('market orders: more than the trader takes or a station has still gives a comparison (Helium-3, 5000 Stk. at 1900 in tau)', () => {
-  app.state = app.defaults();
+test('market orders with players: only purchase, jumps or production count, never the trader sell price (Helium-3)', () => {
+  app.state = app.defaults(); app.state.settings.cargo = 7500;
   const R = app.ordCalc({k: 'sucht', st: 'tau', g: 'Helium-3', p: 1900, q: 5000});
-  assert.ok(R.opts.length >= 2);
-  const own = R.opts.find(x => x.l.startsWith('Ware hast du schon: liefern'));
-  assert.ok(own && /nimmt nur/.test(own.note));
-  const mix = R.opts.find(x => /an den Händler, .* liefern/.test(x.l));
-  assert.ok(mix && mix.v > own.v);
-  const buy = R.opts.find(x => x.l.startsWith('In '));
-  assert.ok(buy && buy.v < 0);                // Einkauf woanders kostet mehr als der Auftrag zahlt
-  assert.ok(app.ordBest(R.opts));
+  assert.ok(!R.opts.some(x => /Händler hier kaufen|Ware hast du schon/.test(x.l)));   // tau verkauft kein Helium-3
+  const buy = R.opts.find(x => x.l.startsWith('In Procyon kaufen'));
+  assert.ok(buy && buy.v < 0);                                   // 2.875 Cr Einkauf > 1.862 Cr nach Steuer
+  const ref = R.opts.find(x => x.l.startsWith('Rohstoff kaufen und raffinieren'));
+  assert.ok(ref && /8× Hin- und Rückflug/.test(ref.note));       // 60.000 m³ Erz bei 7.500 m³
+  const own = R.opts.find(x => x.l.startsWith('Selbst abbauen'));
+  assert.ok(own && own.v > 0);
+  assert.ok(R.band.lo > 1900);                                   // mit gekauften Rohstoffen lohnt erst ein höherer Preis
+  const V = app.ordCalc({k: 'verk', st: 'tau', g: 'Läufe', p: 2000, q: 40});
+  assert.ok(V.opts.some(x => x.l.startsWith('Selbst herstellen')) && !V.opts.some(x => /an den Händler verkaufen/.test(x.l)));
 });
