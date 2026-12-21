@@ -69,6 +69,7 @@ function mineCard() {
     + `<td>${gain(Math.round((x.max / x.raw - 1) * 100), ' %')}</td><td class="rank">${x.steps ? made(x.P) : '–'}</td></tr>`;
   h += `<div class="card"><div class="row"><label>Ladung (m³)<input inputmode="numeric" data-mine="cargo" value="${state.settings.mineCargo || ''}" placeholder="${fmt(C)} (Fitting)" style="width:120px"></label>`
     + `<label title="Bei Eisen-Nickel- und Kohlenstoff-Erz (40 m³ je Zyklus). Silikatgestein (60 m³ je Zyklus) rechnet der Rechner 1,5-mal so schnell.">Abbau (m³/Min, Eisen)<input inputmode="decimal" data-mine="rate" value="${state.settings.mineRate || ''}" placeholder="${rate ? fmt(Math.round(rate * 10) / 10) + ' (Fitting)' : 'z. B. 60'}" style="width:120px"></label>`
+    + `<span class="rank">Linse: ${esc(lensOf(state.ship?.lens))}${state.settings.mineRate > 0 ? ' (bei eigenem Abbau-Wert nicht eingerechnet)' : ', im Abbau-Wert eingerechnet'}, wählbar im Schiffe-Tab</span>`
     + `<span class="rank">Abbaugebiete ${esc(sys)}: ${belts.map(b => `${esc(b.name)} ${esc(b.ore)} (${fmt(b.min)}–${fmt(b.max)} AU)`).join(' · ')}</span></div>`
     + `<div class="tw"><table class="plan" style="min-width:900px"><thead><tr><th>Erz (${fmt(C)} m³)</th><th>Sofort verkaufen</th><th>Einfach verarbeitet</th><th>Bis zum Endprodukt</th><th>Plus</th><th>Was du am Ende verkaufst</th></tr></thead><tbody>`
     + R.rows.map(x => row(esc(G(x.g).name), x)).join('')

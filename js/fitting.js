@@ -128,6 +128,10 @@ function upHull(h, u) {
   u = upgOf(u); if (!UPG.lines.some(l => u[l.id])) return h;
   return {...h, base0: h, upg: u, cpu: h.cpu + 5 * u.cpu, net: h.net * (1 + 0.05 * u.net), upCargo: 5 * u.cargo, upHu: 5 * u.hull, upAr: 5 * u.hull};
 }
+/* Fokuslinsen = Munition des Bergbaulasers (Spieldaten 0.7.3, content/items: lens_cycles = Zyklen je Linse, lens_yield = Ertragsfaktor).
+   Die Linse im Laser bestimmt den Ertrag je Zyklus (m³ × Faktor) und wie viele Zyklen sie hält. */
+const LENS = {'Fokuslinse': {cyc:10, y:1}, 'Harte Fokuslinse': {cyc:30, y:1}, 'Präzisionslinse': {cyc:8, y:1.35}};
+const lensOf = n => LENS[n] ? n : 'Fokuslinse';
 const harOf = (h, t = 1) => `Kabelbaum ${h.harness} ${'I'.repeat(t)}`;
 function emptyFit(h) { return {drive:'Antrieb I', jump:null, harness:harOf(h), hi:Array(h.hi).fill(null), mid:Array(h.mid).fill(null), lo:Array(h.lo).fill(null), off:{}}; }
 function stdFit(h) {
@@ -202,7 +206,10 @@ function fitStats(h, f, au = 1, full = true) {
   const ehp = shield / ps + armor / pa + hull;
   const dps = sl.filter(x => x.m.dps).reduce((s, x) => s + x.m.dps * (1 + (sum('dmgPct') + sum('x' + x.m.dt)) / 100) / (1 + 0.8 * sum('x' + x.m.dt) / 100), 0);
   const lasers = sl.filter(x => x.m.mine);
-  const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * (1 + (sum('minePct') + (h.yieldPct || 0)) / 100);
+  const lens = lensOf(env.lens), LZ = LENS[lens];
+  const cycMin = lasers.reduce((s, x) => s + 60 / x.m.cyc, 0);                     /* Laserzyklen je Minute, alle Laser zusammen */
+  const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * LZ.y * (1 + (sum('minePct') + (h.yieldPct || 0)) / 100);
+  const lensH = cycMin * 60 / LZ.cyc;                                                 /* verbrauchte Linsen je Stunde Abbau */
   const lst = Math.max(0, ...lasers.map(x => x.m.lst));
   const solarN = sl.filter(x => x.m.solar).length;
   const errs = !drive || !har || !bat || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
@@ -219,7 +226,7 @@ function fitStats(h, f, au = 1, full = true) {
   if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
-    cargo, pod, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
+    cargo, pod, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, lens, lensH, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
     fuelFull: drive?.fuel ?? null, fuelNow, wf0, wfA, ws0: drive?.ws0 != null ? drive.ws0 * wsF : null, wsA: drive?.wsA != null ? drive.wsA * wsF : null, jw: jmp?.jw ?? null, jumpOk: !!h.jump, warpRange,
     fillMin: mine > 0 ? (cargo + pod) / mine : Infinity, issues, ok: !errs};
 }
