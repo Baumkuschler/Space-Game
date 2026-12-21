@@ -21,7 +21,7 @@ function mineCargo() {
 }
 function mineRate() {
   const v = state.settings.mineRate; if (v > 0) return v;
-  try { const {h, f, env} = curFit(); return fitStats(h, f, env).mine || 0; } catch (e) { return 0; }
+  try { const {h, f, env} = curFit(); return fitStats(h, f, env).mineAvg || 0; } catch (e) { return 0; }
 }
 /* Planer mit einem gedachten Bestand rechnen, der echte Bestand bleibt unberührt */
 function planWith(inv, ...a) { const keep = state.inv; state.inv = inv; try { return planInv(...a); } finally { state.inv = keep; } }
@@ -68,7 +68,7 @@ function mineCard() {
     + `<td><b>${money(Math.round(x.max))}</b><br><span class="rank">${fmt(Math.round(x.max / C))} Cr/m³ · ${x.maxT ? fmtT(x.maxT) + ' · ' + fmt(x.steps) + (x.steps === 1 ? ' Schritt' : ' Schritte') : 'nichts zu verarbeiten'}</span>${perH(x.max, x)}</td>`
     + `<td>${gain(Math.round((x.max / x.raw - 1) * 100), ' %')}</td><td class="rank">${x.steps ? made(x.P) : '–'}</td></tr>`;
   h += `<div class="card"><div class="row"><label>Ladung (m³)<input inputmode="numeric" data-mine="cargo" value="${state.settings.mineCargo || ''}" placeholder="${fmt(C)} (Fitting)" style="width:120px"></label>`
-    + `<label title="Bei Eisen-Nickel- und Kohlenstoff-Erz (40 m³ je Zyklus). Silikatgestein (60 m³ je Zyklus) rechnet der Rechner 1,5-mal so schnell.">Abbau (m³/Min, Eisen)<input inputmode="decimal" data-mine="rate" value="${state.settings.mineRate || ''}" placeholder="${rate ? fmt(Math.round(rate * 10) / 10) + ' (Fitting)' : 'z. B. 60'}" style="width:120px"></label>`
+    + `<label title="Bei Eisen-Nickel- und Kohlenstoff-Erz (40 m³ je Zyklus). Silikatgestein (60 m³ je Zyklus) rechnet der Rechner 1,5-mal so schnell.">Abbau (m³/Min, Eisen)<input inputmode="decimal" data-mine="rate" value="${state.settings.mineRate || ''}" placeholder="${rate ? fmt(Math.round(rate * 10) / 10) + ' (Fitting, Ø dauerhaft)' : 'z. B. 60'}" style="width:120px"></label>`
     + `<span class="rank">Linse: ${esc(lensOf(state.ship?.lens))}${state.settings.mineRate > 0 ? ' (bei eigenem Abbau-Wert nicht eingerechnet)' : ', im Abbau-Wert eingerechnet'}, wählbar im Schiffe-Tab</span>`
     + `<span class="rank">Abbaugebiete ${esc(sys)}: ${belts.map(b => `${esc(b.name)} ${esc(b.ore)} (${fmt(b.min)}–${fmt(b.max)} AU)`).join(' · ')}</span></div>`
     + `<div class="tw"><table class="plan" style="min-width:900px"><thead><tr><th>Erz (${fmt(C)} m³)</th><th>Sofort verkaufen</th><th>Einfach verarbeitet</th><th>Bis zum Endprodukt</th><th>Plus</th><th>Was du am Ende verkaufst</th></tr></thead><tbody>`

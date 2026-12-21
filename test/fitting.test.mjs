@@ -122,7 +122,7 @@ test('cargo, speed and mining bonuses', () => {
   close(s.cargo, 250 * (1 + 0.33 + 0.5));
   close(s.speed, (110 + 15) * (1 - 0.05 - 0.10));
   close(s.mine, (30 + 50) * 1.1);
-  close(s.fillMin, s.cargo / s.mine);
+  assert.equal(s.mineAvg, 0);   // ohne Solarzelle und Batterie kein Dauerabbau im Stand
   assert.equal(s.lst, 2);
 });
 
@@ -190,11 +190,11 @@ test('optimizer respects the preferences', () => {
   assert.ok(fast.stats.speedAB >= slow.stats.speedAB);
 });
 
-test('mining fits never black out before the hold is full', () => {
+test('mining fits: optimizer maximises sustained mining (energy-bound)', () => {
   for (const h of app.HULLS.filter(h => h.hi > 0)) {
     const r = app.optimize(h, 'bergbau', {});
     assert.ok(r.ok, h.id);
-    assert.ok(r.stats.mine > 0 && r.stats.runS / 60 >= r.stats.fillMin - 1e-9, h.id);
+    assert.ok(r.stats.mineAvg > 0 && r.stats.mineAvg <= r.stats.mine + 1e-9, h.id);
     assert.ok(r.stats.ok, h.id);
   }
   assert.equal(app.optimize(H('GX3'), 'bergbau', {}).ok, false);   // GX3 hat keine High-Slots
@@ -322,4 +322,19 @@ test('Linsen (Spieldaten 0.7.3): Präzisionslinse +35 % Ertrag, 8 Zyklen; Harte 
   close(n.mine, 30 * 1.25); close(p.mine, 30 * 1.35 * 1.25); close(hd.mine, 30 * 1.25);
   close(n.lensH, 2 * 60 / 10); close(p.lensH, 2 * 60 / 8); close(hd.lensH, 2 * 60 / 30);
   assert.equal(app.fitStats(a, f, {au: 1, lens: 'Unsinn'}).lens, 'Fokuslinse');
+});
+
+test('Dauerabbau: Spiel-Screenshot 21.12. (Armadillo 3× Laser II, 3 Solar je 85 kW) = −199 kW, Laser nur ~55 % der Zeit', () => {
+  const a = H('Armadillo'), f = fit(a, {hi: ['Bergbaulaser II', 'Bergbaulaser II', 'Bergbaulaser II'], mid: ['Solarzelle I', 'Solarzelle I', 'Solarzelle I'], lo: ['Batterie II', 'Abbauverstärker'], harness: 'Kabelbaum L II'});
+  const s = app.fitStats(a, f, {au: 1, thr: 0, solarKw: 85});
+  close(s.netS, 255 - 432 * 1.05);                     // Spiel: −199 kW
+  close(s.duty, (255 - 12 * 1.05) / (420 * 1.05));
+  close(s.mineAvg, s.mine * s.duty);
+  assert.ok(s.fillCont > s.fillMin && s.fillMin > s.cargo / s.mine);
+  // ein Laser weniger: gleicher Dauerabbau
+  const f2 = {...f, hi: ['Bergbaulaser II', 'Bergbaulaser II', null]}, s2 = app.fitStats(a, f2, {au: 1, thr: 0, solarKw: 85});
+  close(s2.mineAvg, s.mineAvg);
+  // Optimierer bei ~2,2 AU: kein drittes Laser-II mehr, das nur die Batterie leert
+  const r = app.optimize(a, 'bergbau', {}, {au: 2.2, thr: 0});
+  assert.ok(r.ok && r.fit.hi.filter(Boolean).length <= 2 && r.stats.mineAvg >= 107, JSON.stringify(r.fit.hi));
 });

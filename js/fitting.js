@@ -210,6 +210,17 @@ function fitStats(h, f, au = 1, full = true) {
   const cycMin = lasers.reduce((s, x) => s + 60 / x.m.cyc, 0);                     /* Laserzyklen je Minute, alle Laser zusammen */
   const mine = lasers.reduce((s, x) => s + x.m.mine * 60 / x.m.cyc, 0) * LZ.y * (1 + (sum('minePct') + (h.yieldPct || 0)) / 100);
   const lensH = cycMin * 60 / LZ.cyc;                                                 /* verbrauchte Linsen je Stunde Abbau */
+  /* Dauerabbau im Stand (Entladen am Gürtel, kein Laden an der Station): Strom für die Laser = Solar − (Grundlast + Dauerverbraucher)
+     × (1 + Verlust). Reicht er nicht, laufen die Laser im Schnitt nur den Anteil duty der Zeit (Batterie leer → abschalten, laden,
+     wieder an). Im Spiel geprüft 21.12.: Armadillo 3× Laser II, 3 Solar bei ~2,2 AU → 255 kW Solar, −199 kW, Batterie in 2 Min leer. */
+  const laserKw = lasers.reduce((s, x) => s + x.m.kw, 0) * (1 + loss);
+  const dauerKw = sl.filter(x => x.m.kw > 0 && x.m.use === 'D').reduce((s, x) => s + x.m.kw, 0);
+  const avail = solar - (h.base + dauerKw) * (1 + loss);
+  const duty = laserKw > 0 ? Math.min(1, Math.max(0, avail / laserKw)) : 1, mineAvg = mine * duty;
+  const mineDef = Math.max(0, laserKw - avail), mineRunMin = mineDef > 0 ? bat * 60 / mineDef : Infinity;   /* volle Batterie reicht so lange */
+  const Q = cargo + (h.pod || 0);
+  const fillMin = !(mine > 0) ? Infinity : mine * mineRunMin >= Q ? Q / mine : mineAvg > 0 ? mineRunMin + (Q - mine * mineRunMin) / mineAvg : Infinity;
+  const fillCont = mineAvg > 0 ? Q / mineAvg : Infinity;
   const lst = Math.max(0, ...lasers.map(x => x.m.lst));
   const solarN = sl.filter(x => x.m.solar).length;
   const errs = !drive || !har || !bat || cpu > h.cpu || net > h.net || harLoad > harCap + 1e-9 || (netS < 0 && !bat), issues = [];
@@ -223,12 +234,13 @@ function fitStats(h, f, au = 1, full = true) {
   if (har && harLoad > harCap + 1e-9) issues.push(['err', `Kabelbaum überlastet: ${fmt(harLoad)} kW von ${fmt(harCap)} kW Durchsatz.`]);
   if (netS < 0 && bat) issues.push(['warn', `Im Stand fehlen ${fmt(-netS)} kW: Batterie leer nach ${fmtT(runOf(netS))}, dann BLACKOUT.`]);
   if (netT < 0) issues.push(['warn', `Auch unter Schub fehlen ${fmt(-netT)} kW: Batterie leer nach ${fmtT(runOf(netT))}.`]);
+  if (lasers.length && duty < 1 - 1e-9) issues.push(['warn', `Dauerabbau im Stand: Der Strom reicht nur für ${fmt(Math.round(duty * 100))} % Laserzeit (Laser brauchen ${fmt(Math.round(laserKw))} kW, frei sind ${fmt(Math.max(0, Math.round(avail)))} kW). Im Schnitt ${fmt(Math.round(mineAvg * 10) / 10)} statt ${fmt(Math.round(mine * 10) / 10)} m³/Min, die volle Batterie reicht ${fmtT(mineRunMin * 60)}. Mehr Laser bringen hier kein Erz mehr, nur öfter Ab- und Einschalten.`]);
   if (lasers.length && !has('solar')) issues.push(['info', 'Bergbau ohne Solarzelle: Im Stand läuft alles über die Batterie.']);
   }
   return {cpu, net, solar, dynamo, harCap, loss, harLoad, loadT, loadS, bat, netT, netS, runT: runOf(netT), runS: runOf(netS),
-    cargo, pod, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, lst, lens, lensH, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
+    cargo, pod, speed, speedAB, abOn, acc, warp, shield, armor, hull, res, ehpT, ehp, dps, mine, mineAvg, duty, laserKw, mineAvail: avail, mineRunMin, fillCont, lst, lens, lensH, smelt: has('smelt'), solarN, freeMid: f.mid.filter(n => !n).length, thr, dynMax, netAllS, netAllT, harAll, stable, needSolar, solarPer: solarPer(env), useT, useS,
     fuelFull: drive?.fuel ?? null, fuelNow, wf0, wfA, ws0: drive?.ws0 != null ? drive.ws0 * wsF : null, wsA: drive?.wsA != null ? drive.wsA * wsF : null, jw: jmp?.jw ?? null, jumpOk: !!h.jump, warpRange,
-    fillMin: mine > 0 ? (cargo + pod) / mine : Infinity, issues, ok: !errs};
+    fillMin, issues, ok: !errs};
 }
 
 /* ---- Fitting-Optimierer: lokale Suche (Einzel- und Paartausch) über alle Slots, mehrere Startpunkte ---- */
@@ -257,12 +269,12 @@ function fitScore(h, f, role, P, au, costs, lam) {
   if (P.autark || role === 'allround') { if (!s.solarN) v += 1; if (s.netS < 0) v += -s.netS / 100; }
   if (P.smelt && !s.smelt) v += 1;
   if (P.stable) v += Math.max(0, -s.netAllS) / 100 + Math.max(0, -s.netAllT) / 100 + (s.harCap ? Math.max(0, s.harAll - s.harCap) / s.harCap : 0);
-  if (role === 'bergbau') { if (!s.mine) v += 1; else if (s.runS / 60 < s.fillMin) v += Math.min(1, (s.fillMin - s.runS / 60) / s.fillMin); }
+  if (role === 'bergbau' && !s.mine) v += 1;
   if (role === 'kampf') { if (!s.dps) v += 1; if (s.runT < 120) v += (120 - s.runT) / 120; }
   let sc = role === 'fracht' ? s.cargo * (1 + s.ehp * 1e-7)
-    : role === 'bergbau' ? s.mine * (1 + s.cargo * 1e-6)
+    : role === 'bergbau' ? s.mineAvg * (s.duty < 1 - 1e-9 ? 0.9 : 1) * (1 + s.cargo * 1e-6)   /* Dauerabbau zählt; Ein-/Ausschalten muss mehr als 10 % bringen */
     : role === 'kampf' ? s.dps * s.ehp / 1e4
-    : (s.cargo / h.cargo) ** 0.25 * (s.ehp / (h.armor + h.hull)) ** 0.35 * (1 + s.mine / 30) ** 0.2 * (1 + s.dps / 95) ** 0.2;
+    : (s.cargo / h.cargo) ** 0.25 * (s.ehp / (h.armor + h.hull)) ** 0.35 * (1 + s.mineAvg / 30) ** 0.2 * (1 + s.dps / 95) ** 0.2;
   sc *= P.fast ? (s.speedAB / 110) * (s.warp / 2) * Math.sqrt(Math.max(0.1, s.acc) / 10) : 1 + s.speed * 1e-6;
   const cost = slotList(f).reduce((a, x) => a + (costs ? costs[x.m.n] : modCost(x.m.n)), 0);
   sc *= 1 - cost * 1e-10;
