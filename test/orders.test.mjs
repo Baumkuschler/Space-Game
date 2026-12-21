@@ -115,3 +115,16 @@ test('player offers: a real profit (sell, process) wins the verdict over a mere 
   assert.ok(app.ordBest([{l: 'a', v: 28, save: true}, {l: 'b', v: -500}]).save);
   assert.equal(app.ordBest([{l: 'a', v: 900, save: true}, {l: 'b', v: 10}]).l, 'b');
 });
+
+test('market orders: more than the trader takes or a station has still gives a comparison (Helium-3, 5000 Stk. at 1900 in tau)', () => {
+  app.state = app.defaults();
+  const R = app.ordCalc({k: 'sucht', st: 'tau', g: 'Helium-3', p: 1900, q: 5000});
+  assert.ok(R.opts.length >= 2);
+  const own = R.opts.find(x => x.l.startsWith('Ware hast du schon: liefern'));
+  assert.ok(own && /nimmt nur/.test(own.note));
+  const mix = R.opts.find(x => /an den Händler, .* liefern/.test(x.l));
+  assert.ok(mix && mix.v > own.v);
+  const buy = R.opts.find(x => x.l.startsWith('In '));
+  assert.ok(buy && buy.v < 0);                // Einkauf woanders kostet mehr als der Auftrag zahlt
+  assert.ok(app.ordBest(R.opts));
+});
