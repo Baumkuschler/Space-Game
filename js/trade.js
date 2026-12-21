@@ -149,6 +149,64 @@ function ordEdit(t) {
   o[k] = k === 'p' || k === 'q' ? parseNum(t.value) : t.value;
   render();
 }
+/* Handel mit Spielern: der Verkaufspreis steht im Auftrag, zu rechnen sind nur die Kosten der Ware.
+   Möglichkeiten: hier kaufen, woanders kaufen + Hin- und Rückflug, selbst herstellen. net = was du je Stück bekommst (nach Gebühren). */
+function ordSource(res, g, st, q, net, others) {
+  const b0 = res.b0, unit = [];
+  if (b0 != null) {
+    const n = Math.min(q, buyMax(g, st)), c = n >= 1 ? buyCost(g, b0, n, st) : null;
+    if (c != null) { res.opts.push({l: `Beim Händler hier kaufen${n < q ? ` (nur ${fmt(n)} Stk. auf Lager)` : ''}`, v: n * net - c, note: `Einkauf ${money(c)} für ${fmt(n)} Stk. (Ø ${money(c / n)}), Auftrag zahlt ${money(n * net)}`}); unit.push(b0); }
+  }
+  let bo = null;
+  for (const x of others) {
+    const bx = price(g, x.id, 'buy'); if (bx == null) continue;
+    const N = Math.min(q, buyMax(g, x.id)); if (!(N >= 1)) continue;
+    /* nur so viel, wie sich lohnt (der Kaufpreis steigt mit jedem Stück); lohnt kein Stück, zählt die ganze Menge */
+    let n = 0; while (n < N && buyPrice(g, bx, n, x.id) < net) n++;
+    if (!n) n = N;
+    const c = buyCost(g, bx, n, x.id); if (c == null) continue;
+    const tc = tripCost(x.id, st, true), v = n * net - c - tc;
+    unit.push(bx + tc / q);
+    if (!bo || v > bo.v) bo = {l: `In ${x.name} kaufen und herbringen${n < q ? ` (${fmt(n)} Stk.${n === N && N < q ? ', mehr hat die Station nicht' : ''})` : ''}`, v, note: `Einkauf ${money(c)} für ${fmt(n)} Stk. (Ø ${money(c / n)}) + ${fmt(jumps(x.id, st))}×2 Sprünge ${money(tc)}, Auftrag zahlt ${money(n * net)}${bx >= net ? ` · schon das erste Stück kostet ${money(bx)}, der Auftrag zahlt nach Gebühren ${money(net)}` : ''}`};
+  }
+  if (bo) res.opts.push(bo);
+  /* Herstellen, einfache Rezepte: cheapest (Zwischenprodukte günstigst gekauft oder gebaut) */
+  if (typeof cheapest === 'function') {
+    const m = cheapest(g, [], true);
+    if (m && m.rec) { res.opts.push({l: `Selbst herstellen (${m.rec.label || G(g)?.name || g})`, v: q * (net - m.cost), note: `Herstellkosten ${money(m.cost)} je Stück (Zutaten zum besten Kaufpreis, ohne Sprünge)${m.secs ? `, ${fmtT(m.secs * q)} Herstellzeit` : ''}`}); unit.push(m.cost); }
+  }
+  /* Raffinieren (Rezepte mit Nebenprodukten): Zutaten dort kaufen, wo sie am billigsten sind, oder selbst abbauen;
+     dazu ein Hin- und Rückflug je fremdem System. Die ganzen Kosten zählen für die Auftragsware, Nebenprodukte bleiben dir. */
+  const refBest = [null, null];
+  for (const r of RECS()) {
+    const o = r.outs && r.outs.find(x => x.good === g); if (!o || !(o.qty >= 1)) continue;
+    const passes = Math.ceil(q / o.qty), by = r.outs.filter(x => x.good !== g).map(x => `${fmt(x.qty * passes)} ${G(x.good)?.name || x.good}`).join(', ');
+    for (const mine of [false, true]) {
+      let c = (r.fee || 0) * passes, ok = true, mined = false; const trips = new Set(), src = [];
+      for (const i of r.ing) {
+        const n = i.qty * passes;
+        /* abbauen im eigenen System, sonst im nächstgelegenen */
+        const ms = mine ? Object.entries(SYSINFO).filter(([id, v]) => (v.belts || []).some(b2 => b2.ore === i.good) && (id === st || jumps(id, st) != null))
+          .sort((u, w) => (u[0] === st ? -1 : jumps(u[0], st)) - (w[0] === st ? -1 : jumps(w[0], st)))[0] : null;
+        if (ms) { mined = true; if (ms[0] !== st) trips.add(ms[0]); src.push(`${fmt(n)} ${G(i.good)?.name || i.good} selbst abbauen (${S(ms[0])?.name || ms[0]})`); continue; }
+        const bs = useSt().map(x => ({x, p: price(i.good, x.id, 'buy')})).filter(y => y.p != null).sort((u, w) => u.p - w.p)[0];
+        if (!bs) { ok = false; break; }
+        const bc = buyCost(i.good, bs.p, n, bs.x.id);
+        c += bc ?? bs.p * n; if (bs.x.id !== st) trips.add(bs.x.id);
+        src.push(`${fmt(n)} ${G(i.good)?.name || i.good} in ${bs.x.name} kaufen (ab ${money(bs.p)}${bc == null ? `, Lager hat nur ${fmt(buyMax(i.good, bs.x.id))} Stk., über mehrere Tage` : `, Ø ${money(bc / n)}`})`);
+      }
+      if (!ok || (mine && !mined)) continue;
+      /* Erz kommt mit so vielen Fahrten, wie der Frachtraum (Handel-Tab) verlangt */
+      const vol = r.ing.reduce((t, i) => t + i.qty * passes * (G(i.good)?.vol || CAT_VOL[i.good] || 1), 0), cargo = Number(state.settings.cargo) || 0;
+      const nTrips = cargo > 0 ? Math.max(1, Math.ceil(vol / cargo)) : 1, tc = nTrips * [...trips].reduce((t, x) => t + tripCost(x, st, true), 0);
+      const opt = ({l: `${mine ? 'Selbst abbauen und raffinieren' : 'Rohstoff kaufen und raffinieren'} (${r.label})`, v: q * net - c - tc, note: `${src.join(', ')}; Gebühren ${money((r.fee || 0) * passes)}${tc ? `, ${fmt(nTrips)}× Hin- und Rückflug ${money(tc)} (${fmt(vol)} m³ bei ${fmt(cargo)} m³ Frachtraum)` : ''}${mine ? ', Abbauzeit nicht eingerechnet' : ''}, ${fmtT(r.secs * passes / slotsOf(effWhere(r)))} Raffinerie${by ? `. Dazu bleiben dir ${by}` : ''}`});
+      if (!refBest[+mine] || opt.v > refBest[+mine].v) refBest[+mine] = opt;
+      if (!mine) unit.push((c + tc) / q);
+    }
+  }
+  for (const x of refBest) if (x) res.opts.push(x);
+  if (unit.length) { const lo = Math.min(...unit) / (net / (res.V / q)); res.band = {lo, txt: `Lohnt sich ab etwa ${money(lo)} je Stück (günstigste Beschaffung ${money(Math.min(...unit))} je Stück plus Gebühren).`}; }
+}
 /* Alle Möglichkeiten für einen Auftrag: opts = [{l: was du tust, v: Gewinn bzw. Vorteil in Cr, note: Rechnung}] */
 function ordCalc(o) {
   const {k, st, g} = o, P = o.p, q = Math.max(1, Math.round(o.q || 1)), V = P * q;
@@ -159,34 +217,7 @@ function ordCalc(o) {
   if (k === 'sucht') {
     const get = V * (1 - ordTax());
     res.get = get; res.cost = V * ordTax();
-    const net = P * (1 - ordTax());
-    if (sellHere) {
-      /* Nimmt der Händler nicht alles (Lager voll), bliebe der Rest liegen: Vergleich mit dem, was er abnimmt */
-      const part = sellHere.sold < q;
-      res.opts.push({l: 'Ware hast du schon: liefern statt hier an den Händler verkaufen', own: true, v: get - sellHere.rev, note: part ? `Händler nimmt nur ${fmt(Math.floor(sellHere.sold))} Stk. für ${money(sellHere.rev)}, der Rest bliebe liegen` : `Händler zahlt für ${fmt(q)} Stk. ${money(sellHere.rev)}`});
-      /* Aufteilen: die ersten Stück bringen beim Händler mehr, solange sein Preis über dem Auftragspreis nach Steuer liegt */
-      if (s0 > net) {
-        const a = nstock(g, st) + A_OFF, kP = qtyOn() && !FIXED.has(g) ? Math.floor(a * ((s0 / net) ** 2 - 1)) + 1 : q;
-        const k = Math.min(q, Math.floor(sellHere.sold), kP), R = sellRev(g, s0, k, st), mix = R.rev + (q - k) * net;
-        if (k > 0 && k < q) res.opts.push({l: `Ware hast du schon: ${fmt(k)} Stk. an den Händler, ${fmt(q - k)} Stk. liefern`, own: true, v: mix - sellHere.rev, note: `Händler ${money(R.rev)} + Auftrag ${money((q - k) * net)}; nur wenn der Auftrag Teillieferungen annimmt`});
-      }
-    }
-    if (buyHere != null) res.opts.push({l: 'Beim Händler hier kaufen und gleich liefern', v: get - buyHere, note: `Einkauf ${money(buyHere)}`});
-    let bo = null;
-    for (const x of others) {
-      const bx = price(g, x.id, 'buy'); if (bx == null) continue;
-      /* Hat die Station weniger auf Lager als der Auftrag will, nur so viel kaufen (Teillieferung) */
-      const N = Math.min(q, buyMax(g, x.id)); if (!(N >= 1)) continue;
-      /* nur so viel, wie sich lohnt (der Kaufpreis steigt mit jedem Stück); lohnt kein Stück, zählt die ganze Menge */
-      let n = 0; while (n < N && buyPrice(g, bx, n, x.id) < net) n++;
-      if (!n) n = N;
-      const c = buyCost(g, bx, n, x.id); if (c == null) continue;
-      const tc = tripCost(x.id, st, true), v = n * net - c - tc;
-      if (!bo || v > bo.v) bo = {l: `In ${x.name} kaufen und herbringen${n < q ? ` (${fmt(n)} Stk.${n === N && N < q ? ', mehr hat die Station nicht' : ''})` : ''}`, v, note: `Einkauf ${money(c)}${n < q ? ` für ${fmt(n)} Stk., Auftrag zahlt ${money(n * net)}` : ''}${bx >= net ? ` (schon das erste Stück kostet ${money(bx)}, der Auftrag zahlt nach Steuer ${money(net)})` : ''} + ${fmt(jumps(x.id, st))}×2 Sprünge ${money(tc)}`};
-    }
-    if (bo) res.opts.push(bo);
-    if (typeof cheapest === 'function') { const m = cheapest(g, [], true); if (m && m.rec) res.opts.push({l: 'Selbst herstellen und liefern', v: get - m.cost * q, note: `Herstellkosten ${money(m.cost)} je Stück (Zutaten gekauft)`}); }
-    if (s0 != null) res.band = {lo: s0 / (1 - ordTax()), txt: `Ab ${money(s0 / (1 - ordTax()))} je Stück bringt Liefern mehr als der Händler hier.`};
+    ordSource(res, g, st, q, get / q, others);
   } else if (k === 'bietet') {
     res.cost = 0; res.pay = V;
     if (buyHere != null) res.opts.push({l: 'Statt beim Händler hier kaufen (wenn du die Ware sowieso brauchst)', v: buyHere - V, save: true, note: `Ersparnis: Händler verlangt für ${fmt(q)} Stk. ${money(buyHere)}`});
@@ -211,9 +242,7 @@ function ordCalc(o) {
     }
   } else if (k === 'verk') {
     const fee = ordPlace(V), get = V - fee - V * ordTax(); res.cost = fee + V * ordTax(); res.get = get;
-    if (sellHere) res.opts.push({l: 'Statt hier an den Händler verkaufen', v: get - sellHere.rev, note: `Händler zahlt für ${fmt(q)} Stk. ${money(sellHere.rev)}${sellHere.sold < q ? ` (nimmt nur ${fmt(Math.floor(sellHere.sold))} Stk.)` : ''}`});
-    const lo = sellHere && sellHere.sold > 0 ? sellHere.rev / sellHere.sold / (1 - ORD.fee) : null;
-    if (lo || b0 != null) res.band = {lo, hi: b0, txt: `Sinnvoller Stückpreis: ${lo ? `ab ${money(lo)} (darunter bringt der Händler mehr)` : ''}${b0 != null ? ` bis ${money(b0)} (darüber kaufen die Spieler lieber beim Händler)` : ''}.`};
+    ordSource(res, g, st, q, get / q, others);
   }
   res.opts.forEach(x => x.v = Math.round(x.v));
   return res;
@@ -281,15 +310,13 @@ function ordCard() {
     const R = ordCalc({...o, g: G0.id, p: ok ? o.p : (price(G0.id, o.st, 'sell') || 1)});
     const sold = state.stations.filter(x => price(G0.id, x.id, 'buy') != null && !noBuy(G0.id, x.id)).map(x => x.name);
     const shipNote = typeof HULLS !== 'undefined' && HULLS.some(h => h.id === G0.id) ? ` Verpacktes Schiff: ${fmt(G0.vol)} m³${massTxt(G0.id, 1)}; zu kaufen in ${sold.length === state.stations.length ? 'allen Systemen' : sold.join(', ') || 'keinem System'}.` : '';
-    const head = `<div class="sub">${shipNote ? shipNote + '<br>' : ''}Händler hier: kauft an für ${R.s0 != null ? money(R.s0) : '–'}, verkauft für ${R.b0 != null ? money(R.b0) : '– (verkauft die Ware nicht)'} je Stück. ${R.band ? R.band.txt : ''}</div>`;
+    const head = `<div class="sub">${shipNote ? shipNote + '<br>' : ''}Händler hier: ${o.k === 'sucht' || o.k === 'verk' ? '' : `kauft an für ${R.s0 != null ? money(R.s0) : '–'}, `}verkauft für ${R.b0 != null ? money(R.b0) : '– (verkauft die Ware nicht)'} je Stück. ${R.band ? R.band.txt : ''}</div>`;
     if (!ok) body = head + '<div class="u">Stückpreis und Menge aus dem Auftrag eintragen, dann siehst du, ob er sich lohnt.</div>';
     else {
       const best = ordBest(R.opts);
-      const verdict = !best ? '<span class="u">Kein Vergleich möglich: kein Händler kauft oder verkauft diese Ware.</span>' : best.v > 0 ? `<b class="g">Lohnt sich: +${money(best.v)}</b>&nbsp;mit „${esc(best.l)}“.` : `<b class="r">Lohnt sich nicht</b>&nbsp;(beste Möglichkeit ${money(best.v)}).`;
-      const buyOk = R.opts.some(x => !x.own && !x.save && x.v > 0);
-      const ownNote = best && best.own && best.v > 0 && !buyOk ? '<div class="sub"><b class="r">Nur mit eigener Ware:</b> Zukaufen und liefern bringt hier Verlust, der Auftrag lohnt sich nur, wenn du die Ware schon hast (z. B. selbst abgebaut).</div>' : '';
+      const verdict = !best ? '<span class="u">Kein Vergleich möglich: die Ware ist nirgends zu kaufen oder herzustellen.</span>' : best.v > 0 ? `<b class="g">Lohnt sich: +${money(best.v)}</b>&nbsp;mit „${esc(best.l)}“.` : `<b class="r">Lohnt sich nicht</b>&nbsp;(beste Möglichkeit ${money(best.v)}).`;
       const sum = `Auftragswert ${money(R.V)} (${fmt(R.q)} × ${money(o.p)})${R.cost ? `, Gebühren für dich ${money(R.cost)}` : ', keine Gebühr für dich'}${R.get != null ? `, du bekommst ${money(R.get)}` : ''}${R.pay != null ? `, du zahlst ${money(R.pay)}` : ''}.`;
-      body = head + `<div class="ordv">${verdict}</div>${ownNote}<div class="sub">${sum}</div>`
+      body = head + `<div class="ordv">${verdict}</div><div class="sub">${sum}</div>`
         + (R.opts.length ? `<div class="tw"><table><thead><tr><th>Möglichkeit</th><th>Gewinn bzw. Vorteil</th><th>Rechnung</th></tr></thead><tbody>${R.opts.map(x => `<tr><td>${esc(x.l)}</td><td>${gain(x.v, ' Cr')}</td><td class="rank">${x.note}</td></tr>`).join('')}</tbody></table></div>` : '');
     }
   }
